@@ -256,11 +256,20 @@ export function clinicPage(clinic, doctors, lang, reviews = '', rating = null, p
   return page({ title: clinic.name, lang, body, manifest: `/c/${clinic.slug}/manifest.webmanifest`, appName: clinic.name });
 }
 
-export function bookingPage(clinic, doctor, lang, dev, choose) {
+export function bookingPage(clinic, doctor, lang, dev, choose, visitTypes = []) {
+  // When the clinic has visit types, the patient picks one first: it sets how long the visit takes and its price.
+  const visits = visitTypes.length ? `
+      <h2>${esc(t(lang, 'visitTitle'))}</h2>
+      <div class="svcs" id="visits">${visitTypes.map((v) => `
+        <label class="svc"><input type="radio" name="visit" value="${v.id}">
+          <span><b>${esc(v.name)}</b> <span class="muted">· ${v.minutes} ${esc(t(lang, 'minutes'))}</span>${v.about ? `<span class="muted small visit-about">${esc(v.about)}</span>` : ''}</span>
+          ${v.price_iqd ? `<span class="fee">${iqd(v.price_iqd)} ${esc(t(lang, 'iqd'))}</span>` : ''}</label>`).join('')}
+      </div>` : '';
   const body = `${publicHeader(clinic, lang, `/c/${clinic.slug}/d/${doctor.id}`)}
   <main class="wrap narrow stack">
     <section class="card stack">
-      <div><h1>${esc(doctor.name)}</h1><p class="muted">${esc(doctor.specialty)} · ${esc(t(lang, 'fee'))}: ${iqd(doctor.fee_iqd)} ${esc(t(lang, 'iqd'))}</p></div>
+      <div><h1>${esc(doctor.name)}</h1><p class="muted">${esc(doctor.specialty)}${visitTypes.length ? '' : ` · ${esc(t(lang, 'fee'))}: ${iqd(doctor.fee_iqd)} ${esc(t(lang, 'iqd'))}`}</p></div>
+      ${visits}
       <h2>${esc(t(lang, 'pickDate'))}</h2>
       <div class="days" id="days"></div>
       <h2>${esc(t(lang, doctor.mode === 'time' ? 'byTime' : 'byQueue'))}</h2>
@@ -270,7 +279,7 @@ export function bookingPage(clinic, doctor, lang, dev, choose) {
     ${policyBlock(clinic, lang)}
     <p class="foot">${esc(t(lang, 'poweredBy'))} · <a href="/policy?lang=${lang}">${esc(t(lang, 'policyLink'))}</a> · <a href="/support?lang=${lang}">${esc(t(lang, 'supportLink'))}</a></p>
   </main>`;
-  return page({ title: `${doctor.name} · ${clinic.name}`, lang, body, manifest: `/c/${clinic.slug}/manifest.webmanifest`, appName: clinic.name, script: 'book.js', data: { lang, dev, doctorId: doctor.id, mode: doctor.mode, t: dictFor(lang) } });
+  return page({ title: `${doctor.name} · ${clinic.name}`, lang, body, manifest: `/c/${clinic.slug}/manifest.webmanifest`, appName: clinic.name, script: 'book.js', data: { lang, dev, doctorId: doctor.id, mode: doctor.mode, hasVisits: visitTypes.length > 0, t: dictFor(lang) } });
 }
 
 function contactForm(lang, choose) {

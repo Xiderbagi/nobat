@@ -528,3 +528,9 @@ body:not(.beauty) .hero-band #status { color: var(--muted); }
   .opening-edit .shift2 { width: 100%; }
   .opening-edit input[type="time"] { flex: 1; min-width: 0; }
 }
+
+/* Clinic visit types */
+.vtrow { grid-template-columns: minmax(0, 1.4fr) minmax(0, 2fr) minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1.2fr) auto auto; }
+@media (max-width: 860px) { .vtrow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.visit-about { display: block; margin-top: 2px; }
+.visit-tag { display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }

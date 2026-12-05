@@ -160,6 +160,28 @@
     return el('section', { class: 'card stack' }, el('h2', {}, tr('servicesTitle')), ...S.services.map(row), row({ id: null, name: '', price_iqd: 25000, minutes: 60, rebook_weeks: 0, active: 1 }));
   }
 
+  // Clinic visit types: what the visit is for, how long it takes, its price, and which doctor offers it.
+  function visitTypesCard() {
+    const row = (vt) => {
+      const p = `vt${vt.id || 'new'}_`;
+      const v = (k) => val(p + k);
+      return el('form', { class: 'svcrow vtrow', onsubmit: (e) => {
+        e.preventDefault();
+        save('/api/s/visit-types', 'POST', { id: vt.id, name: v('name').value, about: v('about').value, minutes: v('min').value, price_iqd: v('price').value, doctorId: v('doc').value || null, active: v('active').checked }, tr('vtSaved'));
+      } },
+        field(tr('vtName'), input(p + 'name', vt.name, { maxlength: 60, placeholder: tr('vtNamePh') })),
+        field(tr('vtAbout'), input(p + 'about', vt.about, { maxlength: 200, placeholder: tr('vtAboutPh') })),
+        field(tr('vtMinutes'), input(p + 'min', vt.minutes, { type: 'number', min: 5, max: 480, step: 5 })),
+        field(tr('vtPrice'), input(p + 'price', vt.price_iqd, { type: 'number', min: 0, step: 1000 })),
+        field(tr('vtDoctor'), el('select', { id: p + 'doc' }, el('option', { value: '' }, tr('allDoctors')),
+          S.doctors.filter((d) => d.active).map((d) => el('option', { value: d.id, selected: vt.doctor_id === d.id }, d.name)))),
+        el('label', { class: 'check' }, el('input', { type: 'checkbox', id: p + 'active', checked: vt.active !== 0 }), tr('vtActive')),
+        el('button', { class: 'btn ' + (vt.id ? 'ghost' : 'primary') }, vt.id ? tr('save') : tr('addVisitType')));
+    };
+    return el('section', { class: 'card stack' }, el('h2', {}, tr('visitTypesTitle')), el('p', { class: 'muted small' }, tr('visitTypesHint')),
+      ...S.visitTypes.map(row), row({ id: null, name: '', about: '', minutes: 15, price_iqd: 25000, doctor_id: null, active: 1 }));
+  }
+
   function usersCard() {
     const roleName = (u) => tr(u.role === 'owner' ? 'roleOwner' : u.role === 'doctor' ? 'roleDoctor' : 'roleReception');
     const docName = (id) => (S.doctors.find((d) => d.id === id) || {}).name || '';
@@ -182,7 +204,7 @@
   function render() {
     const blank = { id: null, name: '', specialty: '', fee_iqd: 25000, mode: 'queue', slot_minutes: 15, avg_minutes: 10, daily_limit: 40, active: 1,
       schedules: [6, 0, 1, 2, 3, 4].map((wd) => ({ weekday: wd, start_time: salon ? '10:00' : '16:00', end_time: salon ? '20:00' : '21:00' })) };
-    root.replaceChildren(...[el('h1', {}, tr('settings')), clinicForm(), rulesCard(), photosCard(), salon ? servicesCard() : null,
+    root.replaceChildren(...[el('h1', {}, tr('settings')), clinicForm(), rulesCard(), photosCard(), salon ? servicesCard() : visitTypesCard(),
       el('h2', { class: 'section' }, tr('providers')), ...S.doctors.map(doctorForm), doctorForm(blank), usersCard()].filter(Boolean));
   }
 

@@ -10,7 +10,7 @@ import { clearCookie, loadUser, login, logout, requireOwner, requireUser, sessio
 import {
   BookingError, activeServices, addWalkIn, bookableDays, callNext, createBooking, createSalonBooking, dayList, dueFollowUps, dueRebooks,
   dueReminders, freeSlots, getBooking, getBookingByToken, getDoctor, markFollowUpSent, markRebookSent, markReminded, queuePreview,
-  salonDay, salonTimes, setStatus, ticketStatus
+  salonDay, salonTimes, setStatus, ticketStatus, visitTypesFor
 } from './queue.js';
 import { addDays, checkSecret, displayPhone, hashSecret, isClock, isIsoDate, localParts, normalizePhone, otpCode } from './util.js';
 import * as views from './views.js';
@@ -186,7 +186,7 @@ export function createApp(db, { baseUrl = process.env.BASE_URL || 'http://localh
     if (clinic.kind === 'salon') return res.redirect(`/c/${clinic.slug}`);
     const lang = langOf(req); rememberLang(req, res, lang);
     if (clinic.status === 'off') return unavailable(res, clinic, lang);
-    res.send(views.bookingPage(clinic, doctor, lang, dev, canChooseChannel()));
+    res.send(views.bookingPage(clinic, doctor, lang, dev, canChooseChannel(), visitTypesFor(db, doctor)));
   });
 
   app.get('/t/:token', (req, res) => {
@@ -203,9 +203,10 @@ export function createApp(db, { baseUrl = process.env.BASE_URL || 'http://localh
     const days = bookableDays(db, doctor.id);
     const date = isIsoDate(req.query.date) ? req.query.date : (days.find((d) => d.open) || days[0]).date;
     const open = days.some((d) => d.date === date && d.open);
+    const visit = visitTypesFor(db, doctor).find((v) => v.id === Number(req.query.visit));
     res.json({
       mode: doctor.mode, days, date,
-      slots: open && doctor.mode === 'time' ? freeSlots(db, doctor, date) : [],
+      slots: open && doctor.mode === 'time' ? freeSlots(db, doctor, date, new Date(), visit ? visit.minutes : null) : [],
       queue: open && doctor.mode === 'queue' ? queuePreview(db, doctor, date) : null
     });
   });
@@ -273,8 +274,11 @@ export function createApp(db, { baseUrl = process.env.BASE_URL || 'http://localh
     if (err) return res.status(400).json({ error: err });
     const block = bookingBlock(db, db.prepare('SELECT * FROM clinics WHERE id = ?').get(doctor.clinic_id), phone);
     if (block) return res.status(403).json({ error: block === 'banned' ? 'bookingBanned' : 'bookingBlocked' });
+    const types = visitTypesFor(db, doctor);
+    const visitType = types.find((v) => v.id === Number(req.body.visitTypeId)) || null;
+    if (types.length && !visitType) return res.status(400).json({ error: 'needVisitType' });
     try {
-      const b = createBooking(db, { doctor, date, time, name, phone, lang, channel: req.body.channel });
+      const b = createBooking(db, { doctor, date, time, name, phone, lang, channel: req.body.channel, visitType });
       notifyBooking(b, 'confirmed');
       res.json({ token: b.token });
     } catch (e) {
@@ -312,7 +316,7 @@ export function createApp(db, { baseUrl = process.env.BASE_URL || 'http://localh
     const c = cancelInfo(db, b, clinic);
     const p = policyOf(clinic);
     const start = startsAt(db, b);
-    res.json({ ...ticketStatus(db, b), salon: b.clinic_kind === 'salon', staff: b.doctor_name, services: b.service_names, canReview: b.status === 'done' && !reviewed && Boolean(b.patient_id), reviewed,
+    res.json({ ...ticketStatus(db, b), salon: b.clinic_kind === 'salon', staff: b.doctor_name, services: b.service_names, visit: b.visit_name, canReview: b.status === 'done' && !reviewed && Boolean(b.patient_id), reviewed,
       canCancel: c.canCancel, cancelClosed: c.tooLate, cancelUntil: localParts(new Date(c.deadline)), phone: p.phone, lateMinutes: p.lateMinutes,
       started: b.status === 'booked' && Boolean(b.time) && Date.now() >= start && Date.now() <= start + p.lateMinutes * 60e3 });
   });
@@ -414,7 +418,7 @@ export function createApp(db, { baseUrl = process.env.BASE_URL || 'http://localh
     late: isLate(db, b, clinic), noShows: noShowCount(db, b.patient_id),
     stopped: Boolean(b.patient_id) && bookingBlock(db, clinic, b.patient_phone) !== null,
     id: b.id, queueNo: b.queue_no, time: b.time, duration: b.duration_min, status: b.status, source: b.source, name: b.patient_name,
-    phone: b.patient_phone ? displayPhone(b.patient_phone) : null, patientId: b.patient_id, staff: b.doctor_name, services: b.service_names
+    phone: b.patient_phone ? displayPhone(b.patient_phone) : null, patientId: b.patient_id, staff: b.doctor_name, services: b.service_names, visit: b.visit_name
   });
 
   api.get('/day', (req, res) => {
@@ -549,7 +553,8 @@ export function createApp(db, { baseUrl = process.env.BASE_URL || 'http://localh
         serviceIds: db.prepare('SELECT service_id FROM staff_services WHERE doctor_id = ?').all(d.id).map((r) => r.service_id) }));
     const users = db.prepare('SELECT id, name, email, role, doctor_id FROM users WHERE clinic_id = ? ORDER BY role, name').all(clinic.id);
     const services = db.prepare('SELECT * FROM services WHERE clinic_id = ? ORDER BY active DESC, name').all(clinic.id);
-    res.json({ clinic, doctors, users, services, baseUrl, photos: clinicPhotos(db, clinic.id), galleryLimit: GALLERY_LIMIT, rules: { cancelHours: CANCEL_HOURS, lateMinutes: LATE_MINUTES, noShowLimits: NOSHOW_LIMITS }, categories: categoriesFor(req.user.lang).filter((c) => c.kind === clinic.kind) });
+    res.json({ clinic, doctors, users, services, baseUrl, photos: clinicPhotos(db, clinic.id), galleryLimit: GALLERY_LIMIT,
+      visitTypes: db.prepare('SELECT * FROM visit_types WHERE clinic_id = ? ORDER BY active DESC, name').all(clinic.id), rules: { cancelHours: CANCEL_HOURS, lateMinutes: LATE_MINUTES, noShowLimits: NOSHOW_LIMITS }, categories: categoriesFor(req.user.lang).filter((c) => c.kind === clinic.kind) });
   });
 
   api.put('/clinic', requireOwner, (req, res) => {
@@ -701,6 +706,22 @@ export function createApp(db, { baseUrl = process.env.BASE_URL || 'http://localh
       return res.json({ id: Number(b.id) });
     }
     res.json({ id: Number(db.prepare('INSERT INTO services (name, price_iqd, minutes, rebook_weeks, active, clinic_id) VALUES (?, ?, ?, ?, ?, ?)').run(...values, req.user.clinic_id).lastInsertRowid) });
+  });
+
+  // Clinic visit types: name, what it is for, how long it takes and its price; for all doctors or one.
+  api.post('/visit-types', requireOwner, (req, res) => {
+    const b = req.body;
+    const name = String(b.name || '').trim().slice(0, 60);
+    if (!name) return res.status(400).json({ error: 'vtNeedName' });
+    const doctorId = b.doctorId ? Number(b.doctorId) : null;
+    if (doctorId && !ownDoctor(req, doctorId)) return res.status(400).json({ error: 'errGeneric' });
+    const values = [name, String(b.about || '').trim().slice(0, 200), int(b.minutes, 5, 480, 15), int(b.price_iqd, 0, 100_000_000, 0), doctorId, b.active === false ? 0 : 1];
+    if (b.id) {
+      const r = db.prepare('UPDATE visit_types SET name = ?, about = ?, minutes = ?, price_iqd = ?, doctor_id = ?, active = ? WHERE id = ? AND clinic_id = ?').run(...values, Number(b.id), req.user.clinic_id);
+      if (!r.changes) return res.status(404).json({ error: 'errGeneric' });
+      return res.json({ id: Number(b.id) });
+    }
+    res.json({ id: Number(db.prepare('INSERT INTO visit_types (name, about, minutes, price_iqd, doctor_id, active, clinic_id) VALUES (?, ?, ?, ?, ?, ?, ?)').run(...values, req.user.clinic_id).lastInsertRowid) });
   });
 
   api.post('/users', requireOwner, (req, res) => {

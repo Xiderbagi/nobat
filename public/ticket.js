@@ -62,7 +62,7 @@
     else if (s.status === 'no_show') line = T.missed;
     else if (s.nowServing == null && s.ahead === 0) line = T.notStarted;
     else line = `${s.ahead} ${T.ahead} · ${T.aboutMin.replace('{m}', s.minutes)}`;
-    const meta = el('div', 'meta', `${T.date}: `, ltr(s.date), s.time ? ` · ${T.time}: ` : '', s.time ? ltr(s.time) : '');
+    const meta = el('div', 'meta', `${T.date}: `, ltr(s.date), s.time ? ` · ${T.time}: ` : '', s.time ? ltr(s.time) : '', s.visit ? ` · ${s.visit}` : '');
     box.replaceChildren(nums, el('p', 'eta', line), meta);
     cancelArea(s);
     if (['done', 'cancelled'].includes(s.status)) clearInterval(timer);

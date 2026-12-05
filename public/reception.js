@@ -46,6 +46,7 @@
       r.stopped ? el('span', { class: 'pill bad' }, tr('bookingStopped')) : null
     ].filter(Boolean);
     return el('td', {}, name, r.phone ? el('div', { class: 'muted small', dir: 'ltr' }, r.phone) : null, r.source === 'walkin' ? el('div', { class: 'muted small' }, tr('walkin')) : null,
+      r.visit ? el('div', { class: 'small visit-tag' }, r.visit) : null,
       flags.length ? el('div', { class: 'flags' }, flags) : null);
   }
 

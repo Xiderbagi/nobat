@@ -67,16 +67,25 @@ function isBookableDate(db, doctor, date, now) {
   return bookableDays(db, doctor.id, now).some((d) => d.date === date && d.open);
 }
 
-// Free time slots for a time-based doctor. Past slots today are left out.
-export function freeSlots(db, doctor, date, now = new Date()) {
+// The visit types a patient can choose for this doctor: the clinic's own, for all doctors or just this one.
+export function visitTypesFor(db, doctor) {
+  return db.prepare('SELECT id, name, about, minutes, price_iqd FROM visit_types WHERE clinic_id = ? AND active = 1 AND (doctor_id IS NULL OR doctor_id = ?) ORDER BY name')
+    .all(doctor.clinic_id, doctor.id);
+}
+
+// Free start times for a time-based doctor. A visit of `minutes` (the chosen visit type; otherwise the doctor's
+// visit length) is free when it fits in the hours and overlaps no other booking. Past times today are left out.
+export function freeSlots(db, doctor, date, now = new Date(), minutes = null) {
   const local = localParts(now);
-  const taken = new Set(db.prepare(`SELECT time FROM bookings WHERE doctor_id = ? AND date = ? AND time IS NOT NULL AND status != 'cancelled'`).all(doctor.id, date).map((r) => r.time));
+  const length = minutes || doctor.slot_minutes;
+  const step = minutes ? Math.min(SALON_STEP, doctor.slot_minutes) : doctor.slot_minutes;
+  const busy = db.prepare(`SELECT time, COALESCE(duration_min, ?) AS d FROM bookings WHERE doctor_id = ? AND date = ? AND time IS NOT NULL AND status != 'cancelled'`)
+    .all(doctor.slot_minutes, doctor.id, date).map((b) => [toMinutes(b.time), toMinutes(b.time) + b.d]);
   const out = [];
   for (const h of hoursFor(db, doctor.id, date)) {
-    for (let m = toMinutes(h.start_time); m + doctor.slot_minutes <= toMinutes(h.end_time); m += doctor.slot_minutes) {
-      const time = fromMinutes(m);
+    for (let m = toMinutes(h.start_time); m + length <= toMinutes(h.end_time); m += step) {
       if (date === local.date && m <= toMinutes(local.time)) continue;
-      out.push({ time, free: !taken.has(time) });
+      out.push({ time: fromMinutes(m), free: !busy.some(([s, e]) => m < e && m + length > s) });
     }
   }
   return out;
@@ -121,7 +130,7 @@ export function findOrCreatePatient(db, clinicId, name, phone, channel) {
 }
 
 // Creates an online booking. Throws BookingError with a code the page can translate.
-export function createBooking(db, { doctor, date, time, name, phone, lang, channel }, now = new Date()) {
+export function createBooking(db, { doctor, date, time, name, phone, lang, channel, visitType = null }, now = new Date()) {
   if (!isBookableDate(db, doctor, date, now)) throw new BookingError('closed');
   return tx(db, () => {
     const dup = db.prepare(`SELECT b.token FROM bookings b JOIN patients p ON p.id = b.patient_id WHERE b.doctor_id = ? AND b.date = ? AND p.phone = ? AND b.status IN ${ACTIVE}`).get(doctor.id, date, phone);
@@ -133,14 +142,15 @@ export function createBooking(db, { doctor, date, time, name, phone, lang, chann
     if (count >= doctor.daily_limit) throw new BookingError('full');
     let slot = null;
     if (doctor.mode === 'time') {
-      const s = freeSlots(db, doctor, date, now).find((x) => x.time === time);
+      const s = freeSlots(db, doctor, date, now, visitType ? visitType.minutes : null).find((x) => x.time === time);
       if (!s || !s.free) throw new BookingError('slotTaken');
       slot = time;
     }
     const patientId = findOrCreatePatient(db, doctor.clinic_id, name, phone, channel);
     const tok = token();
-    db.prepare('INSERT INTO bookings (clinic_id, doctor_id, patient_id, date, time, duration_min, queue_no, source, token, lang) VALUES (?, ?, ?, ?, ?, ?, ?, \'online\', ?, ?)')
-      .run(doctor.clinic_id, doctor.id, patientId, date, slot, slot ? doctor.slot_minutes : null, nextQueueNo(db, doctor.id, date), tok, lang);
+    db.prepare('INSERT INTO bookings (clinic_id, doctor_id, patient_id, date, time, duration_min, queue_no, source, token, lang, visit_type_id, visit_name) VALUES (?, ?, ?, ?, ?, ?, ?, \'online\', ?, ?, ?, ?)')
+      .run(doctor.clinic_id, doctor.id, patientId, date, slot, slot ? (visitType ? visitType.minutes : doctor.slot_minutes) : null, nextQueueNo(db, doctor.id, date), tok, lang,
+        visitType ? visitType.id : null, visitType ? visitType.name : null);
     return getBookingByToken(db, tok);
   });
 }

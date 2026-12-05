@@ -288,6 +288,23 @@ const MIGRATIONS = [
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
   CREATE INDEX time_off_clinic ON time_off (clinic_id, date_to);
+  `,
+  // 9: clinic visit types (name, what it is for, how long, price); a booking remembers which one it was
+  `
+  CREATE TABLE visit_types (
+    id INTEGER PRIMARY KEY,
+    clinic_id INTEGER NOT NULL REFERENCES clinics(id),
+    doctor_id INTEGER REFERENCES doctors(id),
+    name TEXT NOT NULL,
+    about TEXT NOT NULL DEFAULT '',
+    minutes INTEGER NOT NULL DEFAULT 15,
+    price_iqd INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX visit_types_clinic ON visit_types (clinic_id);
+  ALTER TABLE bookings ADD COLUMN visit_type_id INTEGER REFERENCES visit_types(id);
+  ALTER TABLE bookings ADD COLUMN visit_name TEXT;
   `
 ];
 

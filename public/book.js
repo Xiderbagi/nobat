@@ -3,7 +3,7 @@
   const T = D.t;
   const $ = (id) => document.getElementById(id);
   const WEEK = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-  const state = { date: null, time: null, info: null };
+  const state = { date: null, time: null, info: null, visit: null };
 
   async function api(path, body) {
     const res = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
@@ -23,7 +23,10 @@
   function showError(code) { const e = $('err'); e.textContent = T[code] || T.error; e.hidden = false; }
 
   async function load(date) {
-    const info = await api(`/api/p/doctors/${D.doctorId}/day${date ? '?date=' + date : ''}`);
+    const q = new URLSearchParams();
+    if (date) q.set('date', date);
+    if (state.visit) q.set('visit', state.visit);
+    const info = await api(`/api/p/doctors/${D.doctorId}/day?${q}`);
     state.info = info; state.date = info.date; state.time = null;
     render();
   }
@@ -38,6 +41,8 @@
     const pick = $('pick');
     const open = info.days.some((d) => d.date === state.date && d.open);
     if (!open) { pick.replaceChildren(el('p', { class: 'muted' }, T.closed)); $('form').hidden = true; return; }
+    // With visit types, times only show once the patient has said what the visit is for (it sets the length).
+    if (D.hasVisits && !state.visit) { pick.replaceChildren(el('p', { class: 'muted' }, T.chooseVisitFirst)); $('form').hidden = true; return; }
     if (info.mode === 'time') {
       const free = info.slots.filter((s) => s.free);
       if (!free.length) { pick.replaceChildren(el('p', { class: 'muted' }, T.noSlots)); $('form').hidden = true; return; }
@@ -70,7 +75,7 @@
     $('err').hidden = true;
     const btn = $('confirm'); btn.disabled = true;
     try {
-      const r = await api('/api/p/bookings', { doctorId: D.doctorId, date: state.date, time: state.time, name: $('name').value, phone: $('phone').value, code: $('code').value, lang: D.lang, channel: (document.querySelector('input[name="channel"]:checked') || {}).value });
+      const r = await api('/api/p/bookings', { doctorId: D.doctorId, visitTypeId: state.visit, date: state.date, time: state.time, name: $('name').value, phone: $('phone').value, code: $('code').value, lang: D.lang, channel: (document.querySelector('input[name="channel"]:checked') || {}).value });
       location.href = `/t/${r.token}`;
     } catch (err) {
       showError(err.message);
@@ -78,6 +83,8 @@
       btn.disabled = false;
     }
   });
+
+  $('visits')?.addEventListener('change', (e) => { state.visit = Number(e.target.value); load(state.date).catch(() => showError('error')); });
 
   load().catch(() => showError('error'));
 })();
