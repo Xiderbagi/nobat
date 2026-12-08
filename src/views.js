@@ -370,11 +370,13 @@ export function loginPage(lang) {
 }
 
 function staffHeader(user, L, current) {
-  const tabs = [['/app', L.today], ['/app/patients', L.patients], ['/app/hours', L.hoursTab], ['/app/reviews', L.reviews], ['/app/messages', L.messages]];
+  const tabs = [['/app', L.today], ['/app/checkin', L.checkinTab], ['/app/patients', L.patients], ['/app/chat', L.chatTab], ['/app/hours', L.hoursTab], ['/app/reviews', L.reviews], ['/app/messages', L.messages]];
   if (user.role === 'owner') tabs.push(['/app/settings', L.settings]);
+  // The chat tab carries a count of unread messages (filled in by staff.js).
+  const badge = (href) => (href === '/app/chat' ? ' <span class="badge" id="chatBadge" hidden></span>' : '');
   return `<header class="top"><div class="wrap row">
     <a class="brand" href="/app">${LOGO}<span><b>Nobat</b><small>${esc(user.clinic_name)} · ${esc(user.name)}</small></span></a>
-    <nav class="tabs">${tabs.map(([href, label]) => `<a href="${href}" ${href === current ? 'aria-current="page"' : ''}>${esc(label)}</a>`).join('')}</nav>
+    <nav class="tabs">${tabs.map(([href, label]) => `<a href="${href}" ${href === current ? 'aria-current="page"' : ''}>${esc(label)}${badge(href)}</a>`).join('')}</nav>
     <select id="staffLang" class="langsel" aria-label="Language">${STAFF_LANGS.map((l) => `<option value="${l}" ${l === user.lang ? 'selected' : ''}>${esc(staffDict(l).langName)}</option>`).join('')}</select>
     <button class="btn ghost small" id="logout">${esc(L.signOut)}</button></div></header>`;
 }
@@ -385,7 +387,7 @@ function staffPage(user, clinic, current, title, main, script, data = {}) {
     title: `${title} · Nobat`, lang: user.lang, manifest: '/manifest.webmanifest',
     body: `${staffHeader(user, L, current)}\n${main(L)}\n<div class="toast" id="toast" role="status"></div>`,
     script: ['staff.js', ...[].concat(script || [])],
-    data: { t: L, kind: clinic.kind, role: user.role, clinicSlug: clinic.slug, ...data }
+    data: { t: L, kind: clinic.kind, role: user.role, me: user.id, isDoctor: user.role === 'doctor' && Boolean(user.doctor_id), clinicSlug: clinic.slug, ...data }
   });
 }
 
@@ -443,6 +445,28 @@ export function staffReviewsPage(user, clinic, summary, points, reviews) {
       ${reviews.map((r) => `<tr><td class="nowrap" dir="ltr">${esc(r.created_at.slice(0, 10))}</td><td>${esc(r.author)}</td><td>${esc(r.doctor || '')}</td>${points.map((p) => `<td class="num">${'★'.repeat(r[p.key])}</td>`).join('')}<td dir="auto">${esc(r.comment)}</td></tr>`).join('') || `<tr><td colspan="${4 + points.length}" class="muted">${esc(L.noReviewsYet)}</td></tr>`}
     </tbody></table></div></section>
   </main>`);
+}
+
+export function checkinPage(user, clinic) {
+  return staffPage(user, clinic, '/app/checkin', 'Check-in', (L) => `
+  <main class="wrap stack">
+    <div class="row"><h1 class="grow">${esc(L.checkinTab)}</h1><input id="date" type="date" aria-label="${esc(L.day)}"></div>
+    <p class="muted small">${esc(L.checkinHint)}</p>
+    <input id="q" type="search" placeholder="${esc(L.checkinSearch)}" autocomplete="off">
+    <div class="kpis" id="kpis"></div>
+    <div id="list" class="stack"></div>
+  </main>`, 'checkin.js');
+}
+
+export function chatPage(user, clinic) {
+  return staffPage(user, clinic, '/app/chat', 'Team chat', (L) => `
+  <main class="wrap narrow stack chat-page">
+    <h1>${esc(L.chatTab)}</h1>
+    <p class="muted small">${esc(L.chatHint)}</p>
+    <div id="msgs" class="chat-msgs" aria-live="polite"></div>
+    <form id="chatForm" class="chat-form"><textarea id="chatText" rows="2" maxlength="1000" placeholder="${esc(L.chatPh)}" aria-label="${esc(L.chatPh)}"></textarea>
+      <button class="btn primary">${esc(L.chatSend)}</button></form>
+  </main>`, 'chat.js');
 }
 
 export function hoursPage(user, clinic) {

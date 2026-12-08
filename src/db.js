@@ -305,6 +305,19 @@ const MIGRATIONS = [
   CREATE INDEX visit_types_clinic ON visit_types (clinic_id);
   ALTER TABLE bookings ADD COLUMN visit_type_id INTEGER REFERENCES visit_types(id);
   ALTER TABLE bookings ADD COLUMN visit_name TEXT;
+  `,
+  // 10: check-in time (so the doctor is told), and a team chat for each clinic's staff
+  `
+  ALTER TABLE bookings ADD COLUMN arrived_at TEXT;
+  ALTER TABLE users ADD COLUMN chat_read_id INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE team_messages (
+    id INTEGER PRIMARY KEY,
+    clinic_id INTEGER NOT NULL REFERENCES clinics(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX team_messages_clinic ON team_messages (clinic_id, id);
   `
 ];
 

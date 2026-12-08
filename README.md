@@ -57,6 +57,12 @@ Until WhatsApp or SMS is set up, nothing is actually sent. Messages are printed 
 - **Clinic and salon photos:** each business adds a cover photo, a gallery (up to 12) and an "About" text in **Settings**.
 - Photos are saved in an `uploads` folder next to the database (`/data/uploads` on Render). Include it when you copy backups somewhere else.
 
+## Check-in and team chat
+
+- **Staff → Check-in:** today's patients for every doctor, still-to-come first, with one big **Check in** button each and a search by name or phone. Checking someone in records the time.
+- **Doctor alert:** the doctor who has that patient gets a green pop-up with a sound ("Aram has arrived and checked in"), on any staff screen they have open. **Turn on alerts** (shown to doctors) also lets the computer show it as a system notification. Doctors need their own login (Settings → Staff accounts → role Doctor, linked to their name).
+- **Staff → Team chat:** one group chat per clinic for doctors, reception and the owner. The tab shows a red count of unread messages.
+
 ## Opening hours, time off and visit length
 
 - **Staff → Hours:** the owner sets the clinic's opening hours (one or two times a day, for example morning and evening). Patients can only book inside them, and they show on the clinic's page.

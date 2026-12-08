@@ -38,7 +38,7 @@ Patients book online and follow their turn; staff run the day from a reception s
 
 - `/`: only three tall pictures, in this order: Clinics and doctors, Spa and wellness, Salons and barbers plus Cancellation policy and Support desk links.
 - `/clinics` and `/beauty`: search pages. `/c/:slug`: a clinic's page. `/t/:token`: a customer's ticket.
-- `/app`: staff screens (`/app/hours`: opening hours and blocked time off). `/admin`: the owner (clinics, payments, website photos, no-shows and bans, support inbox).
+- `/app`: staff screens (`/app/checkin`: check patients in; `/app/chat`: team chat; `/app/hours`: opening hours and blocked time off). `public/staff.js` asks `/api/s/pulse` every 5 s for unread chat and, for doctors, new check-ins (`bookings.arrived_at`), and shows the alert. `/admin`: the owner (clinics, payments, website photos, no-shows and bans, support inbox).
 
 ## Still to do
 

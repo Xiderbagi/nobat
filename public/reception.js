@@ -113,4 +113,5 @@
 
   load().catch((e) => toast(e.message));
   setInterval(() => { if (!document.hidden) load().catch(() => {}); }, 20000);
+  document.addEventListener('nobat:arrived', () => load().catch(() => {})); // a patient just checked in
 })();

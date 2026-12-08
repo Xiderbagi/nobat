@@ -159,7 +159,7 @@ export function addWalkIn(db, doctor, date, name, phone, channel) {
   return tx(db, () => {
     const patientId = phone ? findOrCreatePatient(db, doctor.clinic_id, name, phone, channel) : null;
     const tok = token();
-    db.prepare('INSERT INTO bookings (clinic_id, doctor_id, patient_id, walkin_name, date, queue_no, status, source, token) VALUES (?, ?, ?, ?, ?, ?, \'arrived\', \'walkin\', ?)')
+    db.prepare('INSERT INTO bookings (clinic_id, doctor_id, patient_id, walkin_name, date, queue_no, status, source, token, arrived_at) VALUES (?, ?, ?, ?, ?, ?, \'arrived\', \'walkin\', ?, datetime(\'now\'))')
       .run(doctor.clinic_id, doctor.id, patientId, patientId ? null : name, date, nextQueueNo(db, doctor.id, date), tok);
     return getBookingByToken(db, tok);
   });
@@ -224,7 +224,9 @@ const ALLOWED = {
 
 export function setStatus(db, booking, status) {
   if (!(ALLOWED[booking.status] || []).includes(status)) throw new BookingError('badStatus');
-  db.prepare(`UPDATE bookings SET status = ?, no_show_at = CASE WHEN ? = 'no_show' THEN datetime('now') ELSE no_show_at END WHERE id = ?`).run(status, status, booking.id);
+  // Checking someone in records the time, which is what tells their doctor they have arrived.
+  db.prepare(`UPDATE bookings SET status = ?, no_show_at = CASE WHEN ? = 'no_show' THEN datetime('now') ELSE no_show_at END,
+    arrived_at = CASE WHEN ? = 'arrived' THEN datetime('now') WHEN ? = 'booked' THEN NULL ELSE arrived_at END WHERE id = ?`).run(status, status, status, status, booking.id);
   return getBooking(db, booking.id);
 }
 

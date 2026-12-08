@@ -387,6 +387,8 @@ export function createApp(db, { baseUrl = process.env.BASE_URL || 'http://localh
   }));
   app.get('/app/patients', ...staffPage((req, res, clinic) => res.send(views.patientsPage(req.user, clinic))));
   app.get('/app/hours', ...staffPage((req, res, clinic) => res.send(views.hoursPage(req.user, clinic))));
+  app.get('/app/checkin', ...staffPage((req, res, clinic) => res.send(views.checkinPage(req.user, clinic))));
+  app.get('/app/chat', ...staffPage((req, res, clinic) => res.send(views.chatPage(req.user, clinic))));
   app.get('/app/reviews', ...staffPage((req, res, clinic) => {
     const reviews = db.prepare(`SELECT r.*, d.name AS doctor FROM reviews r LEFT JOIN doctors d ON d.id = r.doctor_id WHERE r.clinic_id = ? AND r.hidden = 0 ORDER BY r.id DESC LIMIT 200`).all(clinic.id);
     res.send(views.staffReviewsPage(req.user, clinic, ratingSummary(db, clinic.id), reviewPoints(clinic.kind, req.user.lang), reviews));
@@ -415,7 +417,7 @@ export function createApp(db, { baseUrl = process.env.BASE_URL || 'http://localh
   });
 
   const rowOut = (clinic) => (b) => ({
-    late: isLate(db, b, clinic), noShows: noShowCount(db, b.patient_id),
+    arrivedAt: b.arrived_at, late: isLate(db, b, clinic), noShows: noShowCount(db, b.patient_id),
     stopped: Boolean(b.patient_id) && bookingBlock(db, clinic, b.patient_phone) !== null,
     id: b.id, queueNo: b.queue_no, time: b.time, duration: b.duration_min, status: b.status, source: b.source, name: b.patient_name,
     phone: b.patient_phone ? displayPhone(b.patient_phone) : null, patientId: b.patient_id, staff: b.doctor_name, services: b.service_names, visit: b.visit_name
@@ -566,6 +568,42 @@ export function createApp(db, { baseUrl = process.env.BASE_URL || 'http://localh
     db.prepare('UPDATE clinics SET name = ?, city = ?, address = ?, phone = ?, lat = ?, lng = ?, tags = ?, listed = ?, about = ? WHERE id = ?')
       .run(f('name', 80), f('city', 40), f('address', 120), f('phone', 20), hasPlace ? lat : null, hasPlace ? lng : null, tags, req.body.listed === false ? 0 : 1, String(req.body.about || '').trim().slice(0, 1500), req.user.clinic_id);
     res.json({ ok: true });
+  });
+
+  // ---------- Check-in: today's patients for every doctor, checked in with one tap ----------
+  api.get('/checkin', (req, res) => {
+    const clinic = clinicOf(req);
+    const date = isIsoDate(req.query.date) ? req.query.date : localParts().date;
+    res.json({ date, rows: salonDay(db, clinic.id, date).map(rowOut(clinic)) });
+  });
+
+  // ---------- Team chat: one group per clinic for doctors, reception and the owner ----------
+  const chatRows = db.prepare(`SELECT m.id, m.body, m.created_at, m.user_id, u.name, u.role FROM team_messages m JOIN users u ON u.id = m.user_id
+    WHERE m.clinic_id = ? AND m.id > ? ORDER BY m.id DESC LIMIT 200`);
+  api.get('/chat', (req, res) => {
+    const messages = chatRows.all(req.user.clinic_id, Number(req.query.after) || 0).reverse();
+    if (messages.length) db.prepare('UPDATE users SET chat_read_id = MAX(chat_read_id, ?) WHERE id = ?').run(messages.at(-1).id, req.user.id);
+    res.json({ me: req.user.id, messages });
+  });
+  api.post('/chat', (req, res) => {
+    const body = String(req.body.body || '').trim().slice(0, 1000);
+    if (!body) return res.status(400).json({ error: 'chatEmpty' });
+    const id = Number(db.prepare('INSERT INTO team_messages (clinic_id, user_id, body) VALUES (?, ?, ?)').run(req.user.clinic_id, req.user.id, body).lastInsertRowid);
+    db.prepare('UPDATE users SET chat_read_id = ? WHERE id = ?').run(id, req.user.id);
+    res.json({ ok: true, id });
+  });
+
+  // Every staff screen asks this every few seconds: unread chat messages, and (for a doctor) patients who just checked in.
+  api.get('/pulse', (req, res) => {
+    const now = db.prepare("SELECT datetime('now') AS t").get().t;
+    const since = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(req.query.since || '') ? req.query.since : now;
+    const chatUnread = db.prepare('SELECT COUNT(*) AS n FROM team_messages WHERE clinic_id = ? AND id > (SELECT chat_read_id FROM users WHERE id = ?) AND user_id != ?')
+      .get(req.user.clinic_id, req.user.id, req.user.id).n;
+    const arrivals = req.user.role === 'doctor' && req.user.doctor_id
+      ? db.prepare(`SELECT COALESCE(p.name, b.walkin_name, '') AS name, b.time, b.queue_no, b.visit_name FROM bookings b LEFT JOIN patients p ON p.id = b.patient_id
+          WHERE b.doctor_id = ? AND b.status = 'arrived' AND b.arrived_at > ? AND b.date = ? ORDER BY b.arrived_at`).all(req.user.doctor_id, since, localParts().date)
+      : [];
+    res.json({ now, chatUnread, arrivals });
   });
 
   // ---------- Opening hours and time off ----------
