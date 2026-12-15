@@ -72,9 +72,9 @@ export function reviewsBlock(lang, summary, points, reviews) {
 const WORLD_PATH = { all: '/', clinic: '/clinics', salon: '/beauty' };
 const photoOr = (url, fallback, cls = 'hero-photo') => (url ? `<img class="${cls}" src="${esc(url)}" alt="" loading="lazy">` : fallback);
 
-function worldNav(lang, world) {
+function worldNav(lang, world, withSalons = true) {
   const link = (w, key) => `<a href="${WORLD_PATH[w]}?lang=${lang}" ${w === world ? 'aria-current="page"' : ''}>${esc(t(lang, key))}</a>`;
-  return `<nav class="worldnav" aria-label="Nobat">${link('all', 'homeLink')}${link('clinic', 'doctorsTab')}${link('salon', 'salonsTab')}</nav>`;
+  return `<nav class="worldnav" aria-label="Nobat">${link('all', 'homeLink')}${link('clinic', 'doctorsTab')}${withSalons ? link('salon', 'salonsTab') : ''}</nav>`;
 }
 
 // Cancellation policy, support desk and the staff sign-in, at the bottom of public pages.
@@ -89,16 +89,18 @@ function simpleHeader(lang, path) {
 }
 
 // The opening page: just the three big choices (clinics, spa, salons), each a tall picture with its name on it.
-export function homePage(lang, photos = {}) {
+export function homePage(lang, photos = {}, { salonsOn = true } = {}) {
   const door = (cls, href, photo, art, title, line, icon) => `<a class="door ${cls}" href="${href}">
       ${photo ? `<img src="${esc(photo)}" alt="" class="door-pic">` : `<span class="door-pic">${art}</span>`}
       <span class="door-text"><span class="door-ic" aria-hidden="true">${icon}</span><b>${esc(t(lang, title))}</b><span>${esc(t(lang, line))}</span></span></a>`;
+  // Before salons and spa launch, their pictures stay on the page as "Coming soon" and cannot be opened.
+  const soon = (html) => (salonsOn ? html : html.replace(/^<a class="door ([^"]+)" href="[^"]*">/, `<div class="door $1 soon" aria-disabled="true"><span class="soon-tag">${esc(t(lang, 'comingSoon'))}</span>`).replace(/<\/a>$/, '</div>'));
   const body = `${simpleHeader(lang, '/')}
   <main class="wrap stack home">
     <section class="doors">
       ${door('clinic', `/clinics?lang=${lang}`, photos.clinics_hero, DOOR_ART.clinic, 'clinicsWorld', 'doorClinics', CATEGORY_ICONS.gp.svg)}
-      ${door('spa', `/beauty?cat=spa&amp;lang=${lang}`, photos.beauty_spa, DOOR_ART.spa, 'spaWorld', 'doorSpa', CATEGORY_ICONS.spa.svg)}
-      ${door('salon', `/beauty?lang=${lang}`, photos.beauty_salon, DOOR_ART.salon, 'beautyWorld', 'doorSalons', CATEGORY_ICONS.barber_men.svg)}
+      ${soon(door('spa', `/beauty?cat=spa&amp;lang=${lang}`, photos.beauty_spa, DOOR_ART.spa, 'spaWorld', 'doorSpa', CATEGORY_ICONS.spa.svg))}
+      ${soon(door('salon', `/beauty?lang=${lang}`, photos.beauty_salon, DOOR_ART.salon, 'beautyWorld', 'doorSalons', CATEGORY_ICONS.barber_men.svg))}
     </section>
     ${footLinks(lang)}
   </main>`;
@@ -139,7 +141,7 @@ export function supportPage(lang, sent = false) {
   return page({ title: `${t(lang, 'supportTitle')} · Nobat`, lang, body });
 }
 
-export function directoryPage(lang, categories, { world = 'all', photos = {}, cat = '' } = {}) {
+export function directoryPage(lang, categories, { world = 'all', photos = {}, cat = '', salonsOn = true } = {}) {
   const path = WORLD_PATH[world] || '/';
   const H = {
     all: { title: 'heroTitle', lede: 'heroLede', ph: 'findPh', trust: ['trust1', 'trust2', 'trust3'], art: HERO_ART },
@@ -155,7 +157,7 @@ export function directoryPage(lang, categories, { world = 'all', photos = {}, ca
       <span class="mood-text"><b>${esc(t(lang, title))}</b><span>${esc(t(lang, line))}</span></span></button>`).join('')}</section>` : '';
   const body = `<header class="top"><div class="wrap row">
     <a class="brand" href="/?lang=${lang}">${LOGO}<span><b>Nobat</b><small>${esc(t(lang, world === 'salon' ? 'beautyWorld' : world === 'clinic' ? 'clinicsWorld' : 'findTitle'))}</small></span></a>
-    ${worldNav(lang, world)}
+    ${worldNav(lang, world, salonsOn)}
     ${langSwitch(lang, path)}</div></header>
   <main class="wrap stack">
     <section class="hero-band">
@@ -455,7 +457,7 @@ export function checkinPage(user, clinic) {
     <input id="q" type="search" placeholder="${esc(L.checkinSearch)}" autocomplete="off">
     <div class="kpis" id="kpis"></div>
     <div id="list" class="stack"></div>
-  </main>`, 'checkin.js');
+  </main>`, ['money.js', 'checkin.js']);
 }
 
 export function chatPage(user, clinic) {
@@ -487,7 +489,7 @@ export function patientsPage(user, clinic) {
 }
 
 export function patientFilePage(user, clinic, patientId) {
-  return staffPage(user, clinic, '/app/patients', 'Patient', () => '<main class="wrap stack" id="file"></main>', 'patient-file.js', { patientId });
+  return staffPage(user, clinic, '/app/patients', 'Patient', () => '<main class="wrap stack" id="file"></main>', ['money.js', 'patient-file.js'], { patientId });
 }
 
 export function posterPage(clinic, doctor, url, qrSvg) {

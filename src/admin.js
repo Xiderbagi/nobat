@@ -6,6 +6,7 @@ import { tx } from './db.js';
 import { createClinic, ClinicError, tempPassword } from './clinics.js';
 import { addDays, checkSecret, displayPhone, esc, hashSecret, isIsoDate, localParts, normalizePhone, token } from './util.js';
 import { page, posterPage } from './views.js';
+import { salonsOn, setSetting } from './settings.js';
 import { MAX_BYTES, SITE_PHOTO_KEYS, isJpeg, removeFile, saveJpeg, sitePhotos } from './uploads.js';
 
 const COOKIE = 'nobat_admin';
@@ -139,8 +140,15 @@ export function adminRouter(db, { baseUrl, secure, uploads }) {
         <td class="nowrap" data-label="Last booking">${c.last_booking ? esc(c.last_booking.slice(0, 10)) : '<span class="muted">never</span>'}${c.status !== 'off' && idle(c) ? ' <span class="pill warn">Not using it</span>' : ''}</td>
         <td><span class="pill ${st.cls}">${esc(st.label)}</span>${c.featured_until && c.featured_until >= today ? ` <span class="pill accent">★ Featured to ${esc(c.featured_until)}</span>` : ''}</td></tr>`;
     }).join('');
+    const on = salonsOn(db);
+    const launch = `<section class="card row launch ${on ? '' : 'is-off'}">
+        <div class="grow"><b>Salons and spa on the website: ${on ? 'On' : 'Off (clinics only)'}</b>
+          <div class="muted small">${on ? 'Everyone can find and book salons, barbers and spas.' : 'Only clinics and doctors show. Salons and spa appear as "Coming soon" on the home page and are left out of search.'}</div></div>
+        <form method="post" action="/admin/settings/salons"><input type="hidden" name="on" value="${on ? '0' : '1'}">
+          <button class="btn ${on ? 'ghost' : 'primary'}">${on ? 'Switch off (clinics only)' : 'Switch on salons and spa'}</button></form></section>`;
     const main = `
       <div class="row"><h1>Your clinics</h1><span class="grow"></span><a class="btn primary" href="/admin/clinics/new">+ Add clinic</a></div>
+      ${launch}
       <div class="kpis">
         <div class="kpi"><span>Paid up</span><b>${paidUp}</b></div>
         <div class="kpi"><span>On free trial</span><b>${count('trial')}</b></div>
@@ -403,6 +411,11 @@ export function adminRouter(db, { baseUrl, secure, uploads }) {
     db.prepare("INSERT INTO site_photos (key, file) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET file = excluded.file, updated_at = datetime('now')").run(req.params.key, name);
     if (old) removeFile(uploads, old.file);
     res.json({ ok: true, url: `/uploads/${name}` });
+  });
+
+  r.post('/settings/salons', (req, res) => {
+    setSetting(db, 'salons_on', req.body.on === '1' ? '1' : '0');
+    res.redirect(303, '/admin');
   });
 
   // ---------- No-shows: people who miss visits at several places; ban a number from booking online anywhere ----------

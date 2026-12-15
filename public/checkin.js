@@ -17,6 +17,7 @@
   }
 
   function card(r) {
+    const money = r.status !== 'cancelled' ? window.Money.toggle(r.id) : null;
     const waiting = r.status === 'booked';
     const inNow = r.status === 'arrived';
     const when = r.time || (r.queueNo ? '#' + r.queueNo : '–');
@@ -31,7 +32,8 @@
           inNow ? el('span', { class: 'pill good' }, tr('checkedInAt', { time: r.arrivedAt ? clock(r.arrivedAt) : '' })) : null,
           !waiting && !inNow ? el('span', { class: 'pill' }, tr('st_' + r.status)) : null)),
       waiting ? el('button', { type: 'button', class: 'btn primary big', onclick: () => setStatus(r.id, 'arrived') }, tr('checkInBtn')) : null,
-      inNow ? el('button', { type: 'button', class: 'btn ghost small', onclick: () => setStatus(r.id, 'booked') }, tr('undo')) : null);
+      inNow ? el('button', { type: 'button', class: 'btn ghost small', onclick: () => setStatus(r.id, 'booked') }, tr('undo')) : null,
+      money ? money.btn : null, money ? money.wrap : null);
   }
 
   function render() {
@@ -50,6 +52,6 @@
   $('date').addEventListener('change', load);
   $('q').addEventListener('input', render);
   document.addEventListener('nobat:arrived', load);
-  setInterval(() => { if (!document.hidden) load(); }, 20000);
+  setInterval(() => { if (!document.hidden && !document.querySelector('.money-wrap:not(:empty)')) load(); }, 20000);
   load().catch((e) => toast(e.message));
 })();

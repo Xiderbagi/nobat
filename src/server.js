@@ -15,6 +15,7 @@ import {
 import { addDays, checkSecret, displayPhone, hashSecret, isClock, isIsoDate, localParts, normalizePhone, otpCode } from './util.js';
 import * as views from './views.js';
 import { adminRouter, ensureAdminFromEnv } from './admin.js';
+import { salonsOn } from './settings.js';
 import { search, categoriesFor, ratingSummary, reviewPoints } from './directory.js';
 import { isCategory } from './categories.js';
 import { CANCEL_HOURS, LATE_MINUTES, NOSHOW_LIMITS, bookingBlock, cancelInfo, isLate, noShowCount, patientStanding, policyOf, startsAt } from './policy.js';
@@ -119,11 +120,12 @@ export function createApp(db, { baseUrl = process.env.BASE_URL || 'http://localh
     const lang = langOf(req); rememberLang(req, res, lang);
     const cats = categoriesFor(lang);
     const cat = cats.some((c) => c.key === req.query.cat && (world === 'all' || c.kind === world)) ? req.query.cat : '';
-    res.send(views.directoryPage(lang, cats, { world, photos: sitePhotos(db), cat }));
+    if (world === 'salon' && !salonsOn(db)) return res.redirect(`/clinics?lang=${lang}`);
+    res.send(views.directoryPage(lang, cats, { world, photos: sitePhotos(db), cat, salonsOn: salonsOn(db) }));
   };
   app.get('/', (req, res) => {
     const lang = langOf(req); rememberLang(req, res, lang);
-    res.send(views.homePage(lang, sitePhotos(db)));
+    res.send(views.homePage(lang, sitePhotos(db), { salonsOn: salonsOn(db) }));
   });
   app.get('/policy', (req, res) => { const lang = langOf(req); rememberLang(req, res, lang); res.send(views.policyPage(lang)); });
   app.get('/support', (req, res) => { const lang = langOf(req); rememberLang(req, res, lang); res.send(views.supportPage(lang, req.query.sent === '1')); });
@@ -154,7 +156,7 @@ export function createApp(db, { baseUrl = process.env.BASE_URL || 'http://localh
     const ok = (v, max) => v !== null && Number.isFinite(v) && Math.abs(v) <= max;
     res.json({ results: search(db, {
       q: String(req.query.q || '').slice(0, 80), cat: String(req.query.cat || ''),
-      kind: ['clinic', 'salon'].includes(req.query.kind) ? req.query.kind : '',
+      kind: !salonsOn(db) ? 'clinic' : ['clinic', 'salon'].includes(req.query.kind) ? req.query.kind : '',
       lat: ok(lat, 90) && ok(lng, 180) ? lat : null, lng: ok(lat, 90) && ok(lng, 180) ? lng : null
     }) });
   });
@@ -316,7 +318,8 @@ export function createApp(db, { baseUrl = process.env.BASE_URL || 'http://localh
     const c = cancelInfo(db, b, clinic);
     const p = policyOf(clinic);
     const start = startsAt(db, b);
-    res.json({ ...ticketStatus(db, b), salon: b.clinic_kind === 'salon', staff: b.doctor_name, services: b.service_names, visit: b.visit_name, canReview: b.status === 'done' && !reviewed && Boolean(b.patient_id), reviewed,
+    const refunded = db.prepare("SELECT COALESCE(SUM(amount_iqd), 0) AS n FROM booking_payments WHERE booking_id = ? AND kind = 'refund'").get(b.id).n;
+    res.json({ ...ticketStatus(db, b), salon: b.clinic_kind === 'salon', staff: b.doctor_name, services: b.service_names, visit: b.visit_name, refunded, canReview: b.status === 'done' && !reviewed && Boolean(b.patient_id), reviewed,
       canCancel: c.canCancel, cancelClosed: c.tooLate, cancelUntil: localParts(new Date(c.deadline)), phone: p.phone, lateMinutes: p.lateMinutes,
       started: b.status === 'booked' && Boolean(b.time) && Date.now() >= start && Date.now() <= start + p.lateMinutes * 60e3 });
   });
@@ -568,6 +571,45 @@ export function createApp(db, { baseUrl = process.env.BASE_URL || 'http://localh
     db.prepare('UPDATE clinics SET name = ?, city = ?, address = ?, phone = ?, lat = ?, lng = ?, tags = ?, listed = ?, about = ? WHERE id = ?')
       .run(f('name', 80), f('city', 40), f('address', 120), f('phone', 20), hasPlace ? lat : null, hasPlace ? lng : null, tags, req.body.listed === false ? 0 : 1, String(req.body.about || '').trim().slice(0, 1500), req.user.clinic_id);
     res.json({ ok: true });
+  });
+
+  // ---------- Payments and refunds for a visit ----------
+  // The clinic records what the patient paid (cash, FIB, …) and can refund part or all of it.
+  // Nobat does not move money itself: staff pay back by hand, and this keeps the record and tells the patient.
+  const PAY_METHODS = ['cash', 'fib', 'fastpay', 'zaincash', 'card', 'bank'];
+  function money(b) {
+    const items = db.prepare(`SELECT p.id, p.kind, p.amount_iqd, p.method, p.note, p.created_at, u.name AS by
+      FROM booking_payments p LEFT JOIN users u ON u.id = p.user_id WHERE p.booking_id = ? ORDER BY p.id`).all(b.id);
+    const sum = (k) => items.filter((i) => i.kind === k).reduce((a, i) => a + i.amount_iqd, 0);
+    const vt = b.visit_type_id ? db.prepare('SELECT price_iqd FROM visit_types WHERE id = ?').get(b.visit_type_id) : null;
+    const services = db.prepare('SELECT SUM(s.price_iqd) AS n FROM booking_services bs JOIN services s ON s.id = bs.service_id WHERE bs.booking_id = ?').get(b.id).n;
+    const price = vt?.price_iqd || services || db.prepare('SELECT fee_iqd FROM doctors WHERE id = ?').get(b.doctor_id)?.fee_iqd || 0;
+    return { price, paid: sum('payment'), refunded: sum('refund'), items };
+  }
+
+  api.get('/bookings/:id/money', (req, res) => {
+    const b = ownBooking(req, req.params.id);
+    if (!b) return res.status(404).json({ error: 'errGeneric' });
+    res.json({ ...money(b), canRefund: req.user.role !== 'doctor', methods: PAY_METHODS });
+  });
+
+  api.post('/bookings/:id/money', (req, res) => {
+    const b = ownBooking(req, req.params.id);
+    if (!b) return res.status(404).json({ error: 'errGeneric' });
+    if (req.user.role === 'doctor') return res.status(403).json({ error: 'notAllowed' });
+    const kind = req.body.kind === 'refund' ? 'refund' : 'payment';
+    const amount = Math.round(Number(req.body.amount));
+    const method = PAY_METHODS.includes(req.body.method) ? req.body.method : 'cash';
+    if (!(amount > 0) || amount > 100_000_000) return res.status(400).json({ error: 'payBadAmount' });
+    const before = money(b);
+    if (kind === 'refund' && amount > before.paid - before.refunded) return res.status(400).json({ error: 'refundTooMuch' });
+    db.prepare('INSERT INTO booking_payments (clinic_id, booking_id, kind, amount_iqd, method, note, user_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(b.clinic_id, b.id, kind, amount, method, String(req.body.note || '').trim().slice(0, 200), req.user.id);
+    if (kind === 'refund' && b.patient_phone) {
+      send(db, { clinicId: b.clinic_id, bookingId: b.id, to: b.patient_phone, kind: 'refund', channel: b.patient_channel,
+        body: t(b.lang, 'msgRefund', { clinic: b.clinic_name, amount: amount.toLocaleString('en-US'), date: b.date }) });
+    }
+    res.json({ ...money(b), canRefund: true, methods: PAY_METHODS });
   });
 
   // ---------- Check-in: today's patients for every doctor, checked in with one tap ----------

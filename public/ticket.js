@@ -49,7 +49,16 @@
       button('btn ghost', T.keepIt, () => { asking = false; cancelArea(s); }));
   }
 
+  // A refund the clinic recorded, shown under the ticket.
+  function refundLine(s) {
+    let line = document.getElementById('refundLine');
+    if (!s.refunded) { if (line) line.remove(); return; }
+    if (!line) { line = el('p', 'note ok', ''); line.id = 'refundLine'; box.after(line); }
+    line.textContent = T.refundedNote.replace('{amount}', Number(s.refunded).toLocaleString('en-US'));
+  }
+
   function render(s) {
+    refundLine(s);
     if (s.salon) return renderSalon(s);
     box.className = 'ticket' + (s.status === 'in_room' ? ' turn' : ['done', 'cancelled', 'no_show'].includes(s.status) ? ' over' : '');
     const nums = el('div', 'nums',

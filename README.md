@@ -57,6 +57,16 @@ Until WhatsApp or SMS is set up, nothing is actually sent. Messages are printed 
 - **Clinic and salon photos:** each business adds a cover photo, a gallery (up to 12) and an "About" text in **Settings**.
 - Photos are saved in an `uploads` folder next to the database (`/data/uploads` on Render). Include it when you copy backups somewhere else.
 
+## Launching with clinics only
+
+- **Admin → Clinics**, at the top: **Salons and spa on the website**. Switch it **off** to launch with clinics and doctors only: the home page shows Spa and wellness and Salons and barbers as **Coming soon** (not clickable), the salons pages send people to the clinics page, and salons are left out of search. Switch it **on** when you are ready. Salons can still be set up and tested in the meantime.
+
+## Payments and refunds
+
+- On **Check-in** and on each visit in a patient's file, **Payment** opens a small panel: record what the patient paid (amount and how: cash, FIB, FastPay, Zain Cash, card, bank transfer) and **Refund** all or part of it, with a reason.
+- Nobat does not move money itself: staff give the money back by hand, then record it. A refund can never be more than was paid; the patient gets a text message, and their booking link shows the refund.
+- Owners and reception can record payments and refunds; doctors can see them.
+
 ## Check-in and team chat
 
 - **Staff → Check-in:** today's patients for every doctor, still-to-come first, with one big **Check in** button each and a search by name or phone. Checking someone in records the time.

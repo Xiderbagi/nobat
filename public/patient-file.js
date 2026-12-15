@@ -41,9 +41,13 @@
     } },
       el('h3', {}, tr('addNote')), el('textarea', { id: 'n_text', rows: 4, placeholder: tr('notePh'), maxlength: 4000 }), el('button', { class: 'btn primary' }, tr('saveNote'))) : el('p', { class: 'muted small' }, tr('notesPrivate'));
     return el('section', { class: 'card stack' }, el('h2', {}, `${tr('visits')} · ${tr('nVisits', { n: F.visits.filter((v) => v.status === 'done').length })}`), add,
-      F.visits.length ? el('div', { class: 'visits' }, F.visits.map((v) => el('div', { class: 'visit' + (v.status === 'done' ? ' done' : '') },
-        el('div', { class: 'row' }, el('b', { dir: 'ltr' }, `${v.date}${v.time ? ' ' + v.time : ''}`), el('span', { class: 'muted' }, v.doctor + (v.services ? ` · ${v.services}` : '')), el('span', { class: 'pill' }, tr(ST[v.status] || v.status))),
-        notesFor(v.id).map(note)))) : el('p', { class: 'muted' }, tr('noVisits')),
+      F.visits.length ? el('div', { class: 'visits' }, F.visits.map((v) => {
+        const money = v.status !== 'cancelled' ? window.Money.toggle(v.id) : null;
+        return el('div', { class: 'visit' + (v.status === 'done' ? ' done' : '') },
+          el('div', { class: 'row' }, el('b', { dir: 'ltr' }, `${v.date}${v.time ? ' ' + v.time : ''}`), el('span', { class: 'muted' }, v.doctor + (v.services ? ` · ${v.services}` : '')), el('span', { class: 'pill' }, tr(ST[v.status] || v.status)), money ? money.btn : null),
+          money ? money.wrap : null,
+          notesFor(v.id).map(note));
+      })) : el('p', { class: 'muted' }, tr('noVisits')),
       loose.map(note));
   }
 

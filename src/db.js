@@ -318,6 +318,26 @@ const MIGRATIONS = [
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
   CREATE INDEX team_messages_clinic ON team_messages (clinic_id, id);
+  `,
+  // 11: website switches (salons and spa can be off until launch), and payments and refunds for each visit
+  `
+  CREATE TABLE site_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+  CREATE TABLE booking_payments (
+    id INTEGER PRIMARY KEY,
+    clinic_id INTEGER NOT NULL REFERENCES clinics(id),
+    booking_id INTEGER NOT NULL REFERENCES bookings(id),
+    kind TEXT NOT NULL CHECK (kind IN ('payment', 'refund')),
+    amount_iqd INTEGER NOT NULL CHECK (amount_iqd > 0),
+    method TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    user_id INTEGER REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX booking_payments_booking ON booking_payments (booking_id);
+  CREATE INDEX booking_payments_clinic ON booking_payments (clinic_id, created_at);
   `
 ];
 

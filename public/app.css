@@ -559,3 +559,20 @@ body:not(.beauty) .hero-band #status { color: var(--muted); }
 .alert-card { pointer-events: auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--good); color: #fff; padding: 12px 16px; border-radius: 14px; box-shadow: 0 10px 30px rgb(0 0 0 / .25); max-width: 520px; width: 100%; }
 .alert-card b { flex: 1; font-size: 16px; }
 .alert-card .btn { background: #fff; color: var(--good); border-color: #fff; }
+
+/* Salons and spa before launch: "Coming soon", not clickable */
+.door.soon { cursor: default; filter: grayscale(.85) brightness(.92); }
+.door.soon:hover { transform: none; }
+.door.soon:hover .door-pic { transform: none; }
+.soon-tag { position: absolute; bottom: 18px; inset-inline: 0; margin-inline: auto; width: fit-content; z-index: 1; background: #fff; color: var(--ink); font-weight: 800; padding: 8px 16px; border-radius: 999px; white-space: nowrap; box-shadow: 0 6px 18px rgb(0 0 0 / .2); }
+.launch.is-off { border-color: var(--warn); background: var(--warn-soft); }
+
+/* Payments and refunds panel */
+.money-wrap { flex-basis: 100%; }
+.money-wrap:not(:empty) { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 4px; }
+.money-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.money-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+.money-list .refund b { color: var(--bad); }
+.money-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.money-form label { display: grid; gap: 4px; font-size: 13px; min-width: 130px; }
+.money-form input[type="number"] { width: 140px; }
