@@ -46,7 +46,7 @@
     // Still to arrive first, then who is here, then everyone else.
     const rank = { booked: 0, arrived: 1, in_room: 2, done: 3, no_show: 4 };
     shown.sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9));
-    $('list').replaceChildren(...(shown.length ? shown.map(card) : [el('p', { class: 'muted card' }, tr('noneBooked'))]));
+    $('list').replaceChildren(...(shown.length ? shown.map(card) : [el('p', { class: 'muted card empty' }, tr('noneBooked'))]));
   }
 
   $('date').addEventListener('change', load);

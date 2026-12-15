@@ -56,7 +56,7 @@
     $('kpis').replaceChildren(...[['kBooked', rows.length], ['kWaiting', count('booked') + count('arrived')], ['kSeen', count('done')], ['kNoShow', count('no_show')]]
       .map(([a, b]) => el('div', { class: 'kpi' }, el('span', {}, tr(a)), el('b', {}, String(b)))));
 
-    const empty = [el('tr', {}, el('td', { colspan: 6, class: 'muted' }, tr('noneBooked')))];
+    const empty = [el('tr', {}, el('td', { colspan: 6, class: 'muted empty' }, tr('noneBooked')))];
     $('rows').replaceChildren(...(rows.length ? rows.map((r) => salon
       ? el('tr', { class: r.status === 'in_room' ? 'cur' : '' },
         el('td', { class: 'num', dir: 'ltr' }, r.time || '–'), who(r), el('td', {}, r.services || ''), el('td', {}, r.staff),

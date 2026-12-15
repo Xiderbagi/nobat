@@ -18,7 +18,7 @@
   async function load() {
     try {
       const r = await api(`/api/s/chat?after=${last}`);
-      if (!r.messages.length) { if (!last && !box.childElementCount) box.replaceChildren(el('p', { class: 'muted center' }, tr('chatEmptyList'))); return; }
+      if (!r.messages.length) { if (!last && !box.childElementCount) box.replaceChildren(el('p', { class: 'muted center empty' }, tr('chatEmptyList'))); return; }
       if (!last) box.replaceChildren();
       const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
       box.append(...r.messages.map(bubble));

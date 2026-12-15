@@ -389,6 +389,7 @@ export function createApp(db, { baseUrl = process.env.BASE_URL || 'http://localh
   const staffPage = (render) => [requireUser('page'), (req, res) => {
     const clinic = clinicOf(req);
     req.user.clinic_name = clinic.name;
+    clinic.cover_url = clinicPhotos(db, clinic.id).cover?.url || null; // for the welcome banner
     render(req, res, clinic);
   }];
 

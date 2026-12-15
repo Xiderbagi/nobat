@@ -6,7 +6,8 @@ import { categoryLive } from './settings.js';
 import { LANGS, RTL, t, dictFor } from './i18n.js';
 import { STAFF_LANGS, staffDict, st } from './staff-i18n.js';
 import { categoryName } from './categories.js';
-import { BEAUTY_ART, CATEGORY_ICONS, DOOR_ART, HERO_ART, MOOD_ART, avatarTone } from './icons.js';
+import { BEAUTY_ART, CATEGORY_ICONS, DOOR_ART, HERO_ART, MOOD_ART, NAV_ICONS, avatarTone } from './icons.js';
+import { localParts } from './util.js';
 
 const LOGO = '<svg viewBox="0 0 512 512" aria-hidden="true" class="logo"><rect width="512" height="512" rx="120" fill="#1b2a4a"/><g transform="translate(256 262) scale(1.45) translate(-256 -262)"><path d="M218.9 199.1L208.4 199.1L208.4 328.5L181.8 328.5L116.7 205.6L116.7 324.9L127.1 324.9L127.1 328.5L101.1 328.5L101.1 324.9L111.5 324.9L111.5 199.1L101.1 199.1L101.1 195.5L153.5 195.5L203.3 290.9L203.3 199.1L192.9 199.1L192.9 195.5L218.9 195.5L218.9 199.1Z" fill="#fff"/><path d="M256 186L256 338" stroke="#c69563" stroke-width="4" stroke-linecap="round"/><path d="M350.5 334.8L350.5 334.8Q342.3 334.8 334.5 332.1Q326.7 329.3 320.4 323.7Q314.2 318.1 310.5 309.7Q306.9 301.4 306.9 289.9L306.9 289.9Q306.9 280.3 311.0 271.5Q315.0 262.7 321.4 255.7Q327.8 248.8 334.6 244.4L334.6 244.4Q335.1 248.6 334.0 252.7Q332.9 256.7 330.2 260.2L330.2 260.2Q332.6 261.3 334.3 264.6Q335.9 267.9 336.6 271.5Q337.3 275.0 336.6 277.2L336.6 277.2Q334.4 275.4 332.2 274.5Q330 273.7 327.8 273.7L327.8 273.7Q323.0 273.7 319.4 278.4Q315.9 283.1 315.9 289.9L315.9 289.9Q315.9 299.6 319.7 306.1Q323.4 312.6 329.3 315.7Q335.3 318.8 341.9 318.8L341.9 318.8Q348.9 318.8 355.3 315.4Q361.7 311.9 365.8 305.2Q369.8 298.5 369.8 288.6L369.8 288.6Q369.8 283.8 368.4 279.1Q367.0 274.3 364.9 269.9Q362.8 265.5 360.6 262.2L360.6 262.2L375.5 232.3Q383.9 242.4 390.5 255.9Q397.1 269.5 397.1 288.8L397.1 288.8Q397.1 303.8 390.3 314.1Q383.5 324.5 372.8 329.6Q362.1 334.8 350.5 334.8ZM352 214.7L352 214.7Q346.7 214.7 343.0 211.0Q339.2 207.2 339.2 201.9L339.2 201.9Q339.2 196.7 343.0 192.9Q346.7 189.2 352 189.2L352 189.2Q357.3 189.2 361.0 192.9Q364.8 196.7 364.8 201.9L364.8 201.9Q364.8 207.2 361.0 211.0Q357.3 214.7 352 214.7Z" fill="#c69563"/></g></svg>';
 
@@ -382,23 +383,49 @@ export function loginPage(lang) {
   return page({ title: 'Nobat', lang, body, manifest: '/manifest.webmanifest', script: 'login.js', data: { t: { wrongLogin: L.wrongLogin, errGeneric: L.errGeneric, clinicOff: L.clinicOff } } });
 }
 
+// The frame of every staff and admin screen: a side menu with icons on computers, a bottom icon bar on phones.
+export function appShell({ home, brandSub, nav, tools, main }) {
+  return `<div class="shell">
+  <aside class="side">
+    <a class="side-brand" href="${home}">${LOGO}<span><b>Nobat</b><small>${esc(brandSub)}</small></span></a>
+    <nav class="side-nav" aria-label="Menu">${nav.map((n) => `<a href="${n.href}" ${n.current ? 'aria-current="page"' : ''}>${NAV_ICONS[n.icon] || ''}<span>${esc(n.label)}</span>${n.badge || ''}</a>`).join('')}</nav>
+    <div class="side-tools">${tools}</div>
+  </aside>
+  <div class="shell-main">${main}</div>
+</div>`;
+}
+
+// A friendly welcome at the top of the day's screens: greeting, date, and the clinic's own cover photo (or a drawing).
+function welcome(user, clinic, L, sub) {
+  const hour = Number(localParts().time.slice(0, 2));
+  const hello = hour < 12 ? L.goodMorning : hour < 18 ? L.goodAfternoon : L.goodEvening;
+  const locale = { ckb: 'ckb-IQ', ar: 'ar-IQ', en: 'en-GB' }[user.lang] || 'en-GB';
+  let today;
+  try { today = new Intl.DateTimeFormat(locale, { timeZone: 'Asia/Baghdad', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()); } catch { today = localParts().date; }
+  const pic = clinic.cover_url ? `<img src="${esc(clinic.cover_url)}" alt="" class="welcome-pic">` : `<span class="welcome-pic art">${clinic.kind === 'salon' ? BEAUTY_ART : HERO_ART}</span>`;
+  return `<section class="welcome">
+    <div class="welcome-text"><span class="welcome-date">${esc(today)}</span><h1>${esc(hello)}, ${esc(user.name)}</h1><p>${esc(sub)}</p></div>
+    ${pic}</section>`;
+}
+
 function staffHeader(user, L, current) {
-  const tabs = [['/app', L.today], ['/app/checkin', L.checkinTab], ['/app/patients', L.patients], ['/app/chat', L.chatTab], ['/app/hours', L.hoursTab], ['/app/promote', L.promoteTab], ['/app/reviews', L.reviews], ['/app/messages', L.messages]];
-  if (user.role === 'owner') tabs.push(['/app/settings', L.settings]);
-  // The chat tab carries a count of unread messages (filled in by staff.js).
-  const badge = (href) => (href === '/app/chat' ? ' <span class="badge" id="chatBadge" hidden></span>' : '');
-  return `<header class="top"><div class="wrap row">
-    <a class="brand" href="/app">${LOGO}<span><b>Nobat</b><small>${esc(user.clinic_name)} · ${esc(user.name)}</small></span></a>
-    <nav class="tabs">${tabs.map(([href, label]) => `<a href="${href}" ${href === current ? 'aria-current="page"' : ''}>${esc(label)}${badge(href)}</a>`).join('')}</nav>
-    <select id="staffLang" class="langsel" aria-label="Language">${STAFF_LANGS.map((l) => `<option value="${l}" ${l === user.lang ? 'selected' : ''}>${esc(staffDict(l).langName)}</option>`).join('')}</select>
-    <button class="btn ghost small" id="logout">${esc(L.signOut)}</button></div></header>`;
+  const items = [['/app', L.today, 'today'], ['/app/checkin', L.checkinTab, 'checkin'], ['/app/patients', L.patients, 'patients'], ['/app/chat', L.chatTab, 'chat'],
+    ['/app/hours', L.hoursTab, 'hours'], ['/app/promote', L.promoteTab, 'promote'], ['/app/reviews', L.reviews, 'reviews'], ['/app/messages', L.messages, 'messages']];
+  if (user.role === 'owner') items.push(['/app/settings', L.settings, 'settings']);
+  // The chat item carries a count of unread messages (filled in by staff.js).
+  return {
+    home: '/app', brandSub: `${user.clinic_name} · ${user.name}`,
+    nav: items.map(([href, label, icon]) => ({ href, label, icon, current: href === current, badge: href === '/app/chat' ? '<span class="badge" id="chatBadge" hidden></span>' : '' })),
+    tools: `<select id="staffLang" class="langsel" aria-label="Language">${STAFF_LANGS.map((l) => `<option value="${l}" ${l === user.lang ? 'selected' : ''}>${esc(staffDict(l).langName)}</option>`).join('')}</select>
+    <button class="btn ghost small" id="logout">${NAV_ICONS.logout}<span>${esc(L.signOut)}</span></button>`
+  };
 }
 
 function staffPage(user, clinic, current, title, main, script, data = {}) {
   const L = staffDict(user.lang, clinic.kind);
   return page({
-    title: `${title} · Nobat`, lang: user.lang, manifest: '/manifest.webmanifest',
-    body: `${staffHeader(user, L, current)}\n${main(L)}\n<div class="toast" id="toast" role="status"></div>`,
+    title: `${title} · Nobat`, lang: user.lang, manifest: '/manifest.webmanifest', bodyClass: 'app',
+    body: `${appShell({ ...staffHeader(user, L, current), main: main(L) })}\n<div class="toast" id="toast" role="status"></div>`,
     script: ['staff.js', ...[].concat(script || [])],
     data: { t: L, kind: clinic.kind, role: user.role, me: user.id, isDoctor: user.role === 'doctor' && Boolean(user.doctor_id), clinicSlug: clinic.slug, ...data }
   });
@@ -408,6 +435,7 @@ export function receptionPage(user, clinic, doctors, live) {
   const salon = clinic.kind === 'salon';
   return staffPage(user, clinic, '/app', 'Today', (L) => `
   <main class="wrap stack">
+    ${welcome(user, clinic, L, L.welcomeToday)}
     ${live ? '' : `<p class="note warn">${esc(L.notLive)}</p>`}
     <div class="row">
       ${salon ? '' : `<label class="inline">${esc(L.provider)} <select id="doctor">${doctors.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select></label>`}
@@ -463,8 +491,8 @@ export function staffReviewsPage(user, clinic, summary, points, reviews) {
 export function checkinPage(user, clinic) {
   return staffPage(user, clinic, '/app/checkin', 'Check-in', (L) => `
   <main class="wrap stack">
-    <div class="row"><h1 class="grow">${esc(L.checkinTab)}</h1><input id="date" type="date" aria-label="${esc(L.day)}"></div>
-    <p class="muted small">${esc(L.checkinHint)}</p>
+    ${welcome(user, clinic, L, L.checkinHint)}
+    <div class="row"><h2 class="grow">${esc(L.checkinTab)}</h2><input id="date" type="date" aria-label="${esc(L.day)}"></div>
     <input id="q" type="search" placeholder="${esc(L.checkinSearch)}" autocomplete="off">
     <div class="kpis" id="kpis"></div>
     <div id="list" class="stack"></div>

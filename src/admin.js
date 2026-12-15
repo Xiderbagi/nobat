@@ -5,7 +5,8 @@ import QRCode from 'qrcode';
 import { tx } from './db.js';
 import { createClinic, ClinicError, tempPassword } from './clinics.js';
 import { addDays, checkSecret, displayPhone, esc, hashSecret, isIsoDate, localParts, normalizePhone, token } from './util.js';
-import { page, posterPage } from './views.js';
+import { appShell, page, posterPage } from './views.js';
+import { avatarTone } from './icons.js';
 import { launch, setSetting } from './settings.js';
 import { MAX_BYTES, SITE_PHOTO_KEYS, isJpeg, removeFile, saveJpeg, sitePhotos } from './uploads.js';
 
@@ -22,15 +23,18 @@ const LOGO = '<svg viewBox="0 0 512 512" aria-hidden="true" class="logo"><rect w
 
 // Small count of open support requests next to the Support tab.
 let supportCount = () => 0;
-const openSupport = () => { const n = supportCount(); return n ? ` <span class="pill bad">${n}</span>` : ''; };
+const openSupport = () => { const n = supportCount(); return n ? `<span class="badge">${n}</span>` : ''; };
 
 function shell(admin, title, main, notice) {
-  const body = `<header class="top"><div class="wrap row">
-    <a class="brand" href="/admin">${LOGO}<span><b>Nobat admin</b><small>${esc(admin.name)}</small></span></a>
-    <nav class="tabs"><a href="/admin">Clinics</a><a href="/admin/clinics/new">+ Add clinic</a><a href="/admin/photos">Website photos</a><a href="/admin/noshows">No-shows</a><a href="/admin/support">Support${openSupport(admin)}</a></nav>
-    <form method="post" action="/admin/logout"><button class="btn ghost small">Sign out</button></form></div></header>
-  <main class="wrap stack">${notice ? `<p class="note ok" role="status">${esc(notice)}</p>` : ''}${main}</main>`;
-  return page({ title: `${title} · Nobat admin`, body, manifest: '/manifest.webmanifest' });
+  const items = [['/admin', 'Clinics', 'clinics'], ['/admin/clinics/new', 'Add clinic', 'add'], ['/admin/photos', 'Website photos', 'photos'], ['/admin/noshows', 'No-shows', 'noshows'], ['/admin/support', 'Support', 'support']];
+  const current = { Clinics: '/admin', 'Add clinic': '/admin/clinics/new', 'Clinic created': '/admin/clinics/new', 'Website photos': '/admin/photos', 'No-shows': '/admin/noshows', Support: '/admin/support' }[title];
+  const body = appShell({
+    home: '/admin', brandSub: `Admin · ${admin.name}`,
+    nav: items.map(([href, label, icon]) => ({ href, label, icon, current: href === current, badge: href === '/admin/support' ? openSupport() : '' })),
+    tools: '<form method="post" action="/admin/logout"><button class="btn ghost small">Sign out</button></form>',
+    main: `<main class="wrap stack">${notice ? `<p class="note ok" role="status">${esc(notice)}</p>` : ''}${main}</main>`
+  });
+  return page({ title: `${title} · Nobat admin`, body, bodyClass: 'app', manifest: '/manifest.webmanifest' });
 }
 
 // Phone keyboards turn " into “ ” and add stray spaces; strip those from typed emails and passwords.
@@ -132,13 +136,17 @@ export function adminRouter(db, { baseUrl, secure, uploads }) {
     const paidUp = clinics.filter((c) => c.status === 'active' && c.paid_until && c.paid_until >= today).length;
     const due = clinics.filter((c) => c.status === 'active' && (!c.paid_until || c.paid_until < today)).length;
     const idle = (c) => !c.last_booking || c.last_booking.slice(0, 10) < addDays(today, -7);
-    const rows = clinics.map((c) => {
+    const covers = Object.fromEntries(db.prepare("SELECT clinic_id, file FROM photos WHERE kind = 'cover' ORDER BY id").all().map((p) => [p.clinic_id, `/uploads/${p.file}`]));
+    const initials = (name) => esc(String(name).split(/\s+/).map((w) => w[0] || '').join('').slice(0, 2));
+    const cards = clinics.map((c) => {
       const st = clinicState(c, today);
-      return `<tr class="link-row${st.alert || (c.status !== 'off' && idle(c)) ? ' attn' : ''}">
-        <td><a href="/admin/clinics/${c.id}"><b>${esc(c.name)}</b></a><div class="muted small">${c.kind === 'salon' ? 'Salon' : 'Clinic'} · ${esc(c.city)} · ${esc(c.owner || '')}</div></td>
-        <td class="num" data-label="Bookings this month">${c.month_bookings}</td>
-        <td class="nowrap" data-label="Last booking">${c.last_booking ? esc(c.last_booking.slice(0, 10)) : '<span class="muted">never</span>'}${c.status !== 'off' && idle(c) ? ' <span class="pill warn">Not using it</span>' : ''}</td>
-        <td><span class="pill ${st.cls}">${esc(st.label)}</span>${c.featured_until && c.featured_until >= today ? ` <span class="pill accent">★ Featured to ${esc(c.featured_until)}</span>` : ''}</td></tr>`;
+      const attn = st.alert || (c.status !== 'off' && idle(c));
+      return `<a class="clinic-card${attn ? ' attn' : ''}${c.status === 'off' ? ' off' : ''}" href="/admin/clinics/${c.id}">
+        <span class="cc-pic ${avatarTone(c.name)}">${covers[c.id] ? `<img src="${esc(covers[c.id])}" alt="" loading="lazy">` : `<b>${initials(c.name)}</b>`}
+          <span class="cc-kind">${c.kind === 'salon' ? 'Salon' : 'Clinic'}</span></span>
+        <span class="cc-body"><b class="cc-name">${esc(c.name)}</b><span class="muted small">${esc([c.city, c.owner].filter(Boolean).join(' · '))}</span>
+          <span class="cc-stats"><span><b>${c.month_bookings}</b> bookings this month</span><span class="muted">Last: ${c.last_booking ? esc(c.last_booking.slice(0, 10)) : 'never'}</span></span>
+          <span class="cc-pills"><span class="pill ${st.cls}">${esc(st.label)}</span>${c.status !== 'off' && idle(c) ? '<span class="pill warn">Not using it</span>' : ''}${c.featured_until && c.featured_until >= today ? `<span class="pill accent">★ Featured</span>` : ''}</span></span></a>`;
     }).join('');
     // Clinics are always live; salons and spa each launch with their own switch.
     const live = launch(db);
@@ -152,19 +160,18 @@ export function adminRouter(db, { baseUrl, secure, uploads }) {
         ${launchRow('salons', 'Salons and barbers', live.salons, 'salons and barbers')}
         ${launchRow('spa', 'Spa and wellness', live.spa, 'spas')}</section>`;
     const main = `
-      <div class="row"><h1>Your clinics</h1><span class="grow"></span><a class="btn primary" href="/admin/clinics/new">+ Add clinic</a></div>
-      ${launchBox}
-      <div class="kpis">
+      <section class="welcome admin-welcome"><div class="welcome-text"><span class="welcome-date">${esc(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baghdad', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()))}</span><h1>Your clinics</h1>
+        <p>${clinics.length} on Nobat · ${clinics.reduce((a, c) => a + c.month_bookings, 0)} bookings this month</p>
+        <a class="btn primary" href="/admin/clinics/new">+ Add clinic</a></div></section>
+      <div class="kpis admin-kpis">
         <div class="kpi"><span>Paid up</span><b>${paidUp}</b></div>
         <div class="kpi"><span>On free trial</span><b>${count('trial')}</b></div>
         <div class="kpi"><span>Payment due</span><b>${due}</b>${count('off') ? `<small class="muted">${count('off')} switched off</small>` : ''}</div>
         <div class="kpi"><span>Received this month</span><b class="money">${income.length ? income.map((i) => `${i.total.toLocaleString('en-US')} ${i.currency}`).join(' + ') : '0'}</b></div>
       </div>
-      <section class="card"><div class="tablewrap"><table class="cards-on-phone">
-        <thead><tr><th>Clinic</th><th>Bookings this month</th><th>Last booking</th><th>Status</th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="4" class="muted">No clinics yet. Add your first one.</td></tr>'}</tbody>
-      </table></div></section>
-      <p class="muted small">Rows marked in color need attention: a trial ending, a payment due, or a clinic that hasn't had a booking in 7 days.</p>`;
+      ${launchBox}
+      <div class="clinic-grid">${cards || '<p class="card empty muted">No clinics yet. Add your first one.</p>'}</div>
+      <p class="muted small">Cards with an orange edge need attention: a trial ending, a payment due, or a clinic that hasn't had a booking in 7 days.</p>`;
     res.send(shell(req.admin, 'Clinics', main, NOTICES[req.query.ok]));
   });
 
