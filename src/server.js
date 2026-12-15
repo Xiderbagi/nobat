@@ -177,8 +177,14 @@ export function createApp(db, { baseUrl = process.env.BASE_URL || 'http://localh
       closed: db.prepare('SELECT date_from, date_to, start_time, end_time, reason FROM time_off WHERE clinic_id = ? AND doctor_id IS NULL AND date_to >= ? AND date_from <= ? ORDER BY date_from')
         .all(clinic.id, today, addDays(today, 13))
     };
-    if (clinic.kind === 'salon') return res.send(views.salonPage(clinic, staff, activeServices(db, clinic.id), lang, dev, canChooseChannel(), reviewsHtml(clinic, lang), ratingSummary(db, clinic.id), photos, opening));
-    res.send(views.clinicPage(clinic, staff, lang, reviewsHtml(clinic, lang), ratingSummary(db, clinic.id), photos, opening));
+    // What Facebook, Instagram and others show when someone posts this page's link.
+    const share = {
+      url: bookingLink(clinic), title: clinic.name,
+      description: t(lang, 'ogDescription', { clinic: clinic.name, specialties: specialtiesOf(clinic, lang).join(' · ') || clinic.city }),
+      image: `${baseUrl}${photos.cover ? photos.cover.url : '/static/icons/icon-512.png?v=4'}`
+    };
+    if (clinic.kind === 'salon') return res.send(views.salonPage(clinic, staff, activeServices(db, clinic.id), lang, dev, canChooseChannel(), reviewsHtml(clinic, lang), ratingSummary(db, clinic.id), photos, opening, share));
+    res.send(views.clinicPage(clinic, staff, lang, reviewsHtml(clinic, lang), ratingSummary(db, clinic.id), photos, opening, share));
   });
 
   app.get('/c/:slug/d/:id', (req, res) => {
@@ -408,6 +414,26 @@ export function createApp(db, { baseUrl = process.env.BASE_URL || 'http://localh
     const url = doctor ? `${bookingLink(clinic)}/d/${doctor.id}` : bookingLink(clinic);
     const svg = await QRCode.toString(url, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#121a2bff', light: '#ffffffff' } });
     res.send(views.posterPage(clinic, doctor, url, svg));
+  })().catch(next));
+
+  // ---------- Promote: share the booking page and make pictures for Facebook, Instagram and others ----------
+  // What a clinic offers, in each language, for the pictures and the link preview.
+  const specialtiesOf = (clinic, lang) => {
+    const cats = new Set(db.prepare('SELECT category FROM doctors WHERE clinic_id = ? AND active = 1 AND category IS NOT NULL').all(clinic.id).map((r) => r.category));
+    for (const tag of (clinic.tags || '').split(',')) if (tag) cats.add(tag);
+    return categoriesFor(lang).filter((c) => cats.has(c.key)).map((c) => c.name).slice(0, 4);
+  };
+  app.get('/app/promote', ...staffPage((req, res, clinic) => {
+    const link = bookingLink(clinic);
+    const texts = Object.fromEntries(['ckb', 'ar', 'en'].map((l) => [l, {
+      specialties: specialtiesOf(clinic, l), bookOnline: t(l, 'adBookOnline'), scan: t(l, 'adScan'), tagline: t(l, 'adTagline'),
+      caption: t(l, 'adCaption', { clinic: clinic.name, specialties: specialtiesOf(clinic, l).join(' · '), link })
+    }]));
+    res.send(views.promotePage(req.user, clinic, { link, clinicName: clinic.name, cover: clinicPhotos(db, clinic.id).cover?.url || null, city: clinic.city, texts }));
+  }));
+  app.get('/app/promote/qr.svg', requireUser('page'), (req, res, next) => (async () => {
+    const svg = await QRCode.toString(bookingLink(clinicOf(req)), { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#0f1a33ff', light: '#ffffffff' } });
+    res.type('image/svg+xml').set('Cache-Control', 'private, max-age=3600').send(svg);
   })().catch(next));
 
   // ---------- Staff API ----------

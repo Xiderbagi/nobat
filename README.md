@@ -57,6 +57,12 @@ Until WhatsApp or SMS is set up, nothing is actually sent. Messages are printed 
 - **Clinic and salon photos:** each business adds a cover photo, a gallery (up to 12) and an "About" text in **Settings**.
 - Photos are saved in an `uploads` folder next to the database (`/data/uploads` on Render). Include it when you copy backups somewhere else.
 
+## Promote on social media
+
+- **Staff → Promote:** the clinic's booking link with **Copy link**, share buttons (Facebook, Telegram, X, and on phones the phone's own share menu for Instagram, TikTok and more), and ready-made pictures to post: a square **post** and a tall **story**, in Kurdish, Arabic or English, navy or light, with the clinic's name, what it offers, "Book online" and a QR code. **Download** saves the picture; a ready caption can be copied too.
+- Links to a clinic's page show its name, a short line and its cover photo when posted on Facebook, Instagram, Telegram and others.
+- Paid ads are made and paid for in Facebook or Instagram (Meta) with "Boost post"; the Promote screen explains the steps.
+
 ## Launching with clinics only
 
 - **Admin → Clinics**, at the top: **Salons and spa on the website**. Switch it **off** to launch with clinics and doctors only: the home page shows Spa and wellness and Salons and barbers as **Coming soon** (not clickable), the salons pages send people to the clinics page, and salons are left out of search. Switch it **on** when you are ready. Salons can still be set up and tested in the meantime.

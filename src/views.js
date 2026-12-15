@@ -213,6 +213,14 @@ export function policyBlock(clinic, lang, { call = true } = {}) {
     ${call && clinic.phone ? `<a class="btn ghost small" href="tel:${esc(clinic.phone.replace(/[^\d+]/g, ''))}">📞 ${esc(t(lang, 'callUs'))} · <bdi dir="ltr">${esc(clinic.phone)}</bdi></a>` : ''}</section>`;
 }
 
+// Tags that make a link posted on Facebook, Instagram, Telegram and others show the clinic's photo, name and a short line.
+function shareTags(share) {
+  if (!share) return '';
+  const m = (k, v) => `<meta property="${k}" content="${esc(v)}">`;
+  return [m('og:type', 'website'), m('og:url', share.url), m('og:title', share.title), m('og:description', share.description), m('og:image', share.image),
+    `<meta name="twitter:card" content="summary_large_image">`, `<meta name="description" content="${esc(share.description)}">`].join('\n');
+}
+
 // Opening hours and closures in the next two weeks, on a clinic's or salon's page.
 const WEEK_ORDER = [6, 0, 1, 2, 3, 4, 5]; // the working week in Kurdistan starts on Saturday
 const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -237,7 +245,7 @@ function aboutAndGallery(clinic, lang, photos) {
   return about + gallery;
 }
 
-export function clinicPage(clinic, doctors, lang, reviews = '', rating = null, photos = null, opening = null) {
+export function clinicPage(clinic, doctors, lang, reviews = '', rating = null, photos = null, opening = null, share = null) {
   const body = `${publicHeader(clinic, lang, `/c/${clinic.slug}`)}
   <main class="wrap stack">
     ${cover(clinic, lang, rating, photos)}
@@ -255,7 +263,7 @@ export function clinicPage(clinic, doctors, lang, reviews = '', rating = null, p
     ${reviews}
     <p class="foot">${esc(t(lang, 'poweredBy'))} · <a href="/policy?lang=${lang}">${esc(t(lang, 'policyLink'))}</a> · <a href="/support?lang=${lang}">${esc(t(lang, 'supportLink'))}</a></p>
   </main>`;
-  return page({ title: clinic.name, lang, body, manifest: `/c/${clinic.slug}/manifest.webmanifest`, appName: clinic.name });
+  return page({ title: clinic.name, lang, body, manifest: `/c/${clinic.slug}/manifest.webmanifest`, appName: clinic.name, head: shareTags(share) });
 }
 
 export function bookingPage(clinic, doctor, lang, dev, choose, visitTypes = []) {
@@ -302,7 +310,7 @@ function contactForm(lang, choose) {
     </form>`;
 }
 
-export function salonPage(clinic, staff, services, lang, dev, choose, reviews = '', rating = null, photos = null, opening = null) {
+export function salonPage(clinic, staff, services, lang, dev, choose, reviews = '', rating = null, photos = null, opening = null, share = null) {
   const body = `${publicHeader(clinic, lang, `/c/${clinic.slug}`)}
   <main class="wrap narrow stack">
     ${cover(clinic, lang, rating, photos)}
@@ -329,7 +337,7 @@ export function salonPage(clinic, staff, services, lang, dev, choose, reviews = 
     ${reviews}
     <p class="foot">${esc(t(lang, 'poweredBy'))} · <a href="/policy?lang=${lang}">${esc(t(lang, 'policyLink'))}</a> · <a href="/support?lang=${lang}">${esc(t(lang, 'supportLink'))}</a></p>
   </main>`;
-  return page({ title: clinic.name, lang, body, bodyClass: 'beauty', manifest: `/c/${clinic.slug}/manifest.webmanifest`, appName: clinic.name, script: 'salon-book.js', data: { lang, dev, clinicId: clinic.id, t: dictFor(lang) } });
+  return page({ title: clinic.name, lang, body, bodyClass: 'beauty', head: shareTags(share), manifest: `/c/${clinic.slug}/manifest.webmanifest`, appName: clinic.name, script: 'salon-book.js', data: { lang, dev, clinicId: clinic.id, t: dictFor(lang) } });
 }
 
 export function unavailablePage(clinic, lang) {
@@ -372,7 +380,7 @@ export function loginPage(lang) {
 }
 
 function staffHeader(user, L, current) {
-  const tabs = [['/app', L.today], ['/app/checkin', L.checkinTab], ['/app/patients', L.patients], ['/app/chat', L.chatTab], ['/app/hours', L.hoursTab], ['/app/reviews', L.reviews], ['/app/messages', L.messages]];
+  const tabs = [['/app', L.today], ['/app/checkin', L.checkinTab], ['/app/patients', L.patients], ['/app/chat', L.chatTab], ['/app/hours', L.hoursTab], ['/app/promote', L.promoteTab], ['/app/reviews', L.reviews], ['/app/messages', L.messages]];
   if (user.role === 'owner') tabs.push(['/app/settings', L.settings]);
   // The chat tab carries a count of unread messages (filled in by staff.js).
   const badge = (href) => (href === '/app/chat' ? ' <span class="badge" id="chatBadge" hidden></span>' : '');
@@ -469,6 +477,35 @@ export function chatPage(user, clinic) {
     <form id="chatForm" class="chat-form"><textarea id="chatText" rows="2" maxlength="1000" placeholder="${esc(L.chatPh)}" aria-label="${esc(L.chatPh)}"></textarea>
       <button class="btn primary">${esc(L.chatSend)}</button></form>
   </main>`, 'chat.js');
+}
+
+export function promotePage(user, clinic, info) {
+  return staffPage(user, clinic, '/app/promote', 'Promote', (L) => `
+  <main class="wrap stack promote">
+    <h1>${esc(L.promoteTab)}</h1>
+    <p class="muted">${esc(L.promoteHint)}</p>
+    <section class="card stack">
+      <h2>${esc(L.yourLink)}</h2>
+      <div class="row"><input id="link" readonly dir="ltr" value="${esc(info.link)}" class="grow"><button type="button" class="btn primary" id="copyLink">${esc(L.copyLink)}</button></div>
+      <div class="row share-btns" id="shareBtns"></div>
+      <p class="muted small">${esc(L.instagramHint)}</p>
+    </section>
+    <section class="card stack">
+      <h2>${esc(L.picturesTitle)}</h2>
+      <p class="muted small">${esc(L.picturesHint)}</p>
+      <div class="row" id="picOptions"></div>
+      <div class="pics" id="pics"></div>
+    </section>
+    <section class="card stack">
+      <h2>${esc(L.captionTitle)}</h2>
+      <textarea id="caption" rows="5" dir="auto"></textarea>
+      <div><button type="button" class="btn ghost" id="copyCaption">${esc(L.copyCaption)}</button></div>
+    </section>
+    <section class="card stack">
+      <h2>${esc(L.boostTitle)}</h2>
+      <ol class="steps">${[L.boost1, L.boost2, L.boost3, L.boost4].map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+    </section>
+  </main>`, 'promote.js', info);
 }
 
 export function hoursPage(user, clinic) {
