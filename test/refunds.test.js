@@ -67,21 +67,44 @@ test('doctors can see payments but not refund; other clinics cannot see them', a
   assert.equal((await money(null, other)).status, 404);
 });
 
-test('clinics-only launch: salons and spa are "Coming soon" and left out of search until switched on', async () => {
+test('launch one at a time: salons and spa each have their own switch', async () => {
   const home = async () => (await fetch(`${base}/?lang=en`)).text();
-  assert.match(await home(), /href="\/beauty\?lang=en"/);
-  // The admin switches salons off.
-  const off = await fetch(`${base}/admin/settings/salons`, { method: 'POST', redirect: 'manual', headers: { Cookie: admin, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'on=0' });
-  assert.equal(off.status, 303);
-  const page = await home();
+  const flip = (key, on) => fetch(`${base}/admin/settings/${key}`, { method: 'POST', redirect: 'manual', headers: { Cookie: admin, 'Content-Type': 'application/x-www-form-urlencoded' }, body: `on=${on}` });
+  const salonsInSearch = async (q = '') => (await (await fetch(`${base}/api/p/search?kind=salon${q}`)).json()).results.filter((r) => r.kind === 'salon').map((r) => r.slug);
+  db.prepare("UPDATE clinics SET tags = 'spa' WHERE id = 2").run();
+  db.prepare("INSERT INTO clinics (id, name, slug, kind, listed, tags) VALUES (3, 'Kaka Barber', 'kaka', 'salon', 1, 'barber_men')").run();
+  db.prepare("INSERT INTO doctors (clinic_id, name, mode) VALUES (3, 'Kaka', 'time')").run();
+  assert.deepEqual((await salonsInSearch()).sort(), ['kaka', 'lavender']);
+
+  // Clinics only: both off.
+  assert.equal((await flip('salons', 0)).status, 303);
+  await flip('spa', 0);
+  let page = await home();
   assert.match(page, /href="\/clinics\?lang=en"/);
   assert.ok(!page.includes('href="/beauty'));
   assert.equal((page.match(/Coming soon/g) || []).length, 2);
   assert.equal((await fetch(`${base}/beauty?lang=en`, { redirect: 'manual' })).headers.get('location'), '/clinics?lang=en');
-  const found = (await (await fetch(`${base}/api/p/search?kind=salon`)).json()).results;
-  assert.ok(found.every((r) => r.kind === 'clinic'));
-  assert.ok(!(await (await fetch(`${base}/clinics?lang=en`)).text()).includes('href="/beauty'));
-  assert.match(await (await fetch(`${base}/admin`, { headers: { Cookie: admin } })).text(), /Off \(clinics only\)/);
+  assert.deepEqual(await salonsInSearch(), []);
+  assert.match(await (await fetch(`${base}/admin`, { headers: { Cookie: admin } })).text(), /Salons and barbers on the website: Off[\s\S]*Spa and wellness on the website: Off/);
+
+  // Launch spa only: the spa door opens, salons stay "Coming soon", search finds the spa but not the barber.
+  await flip('spa', 1);
+  page = await home();
+  assert.match(page, /href="\/beauty\?cat=spa&amp;lang=en"/);
+  assert.ok(!page.includes('href="/beauty?lang=en"'));
+  assert.equal((page.match(/Coming soon/g) || []).length, 1);
+  assert.deepEqual(await salonsInSearch(), ['lavender']);
+  assert.deepEqual(await salonsInSearch('&cat=barber_men'), []);
+  const beauty = await (await fetch(`${base}/beauty?lang=en`)).text();
+  assert.match(beauty, /"cat":"spa"/);
+  assert.ok(!beauty.includes('data-cat="barber_men"'));
+  assert.ok(!beauty.includes('"key":"barber_men"'));
+
+  // Then salons too; switching salons never changes spa.
+  await flip('salons', 1);
+  assert.deepEqual((await salonsInSearch()).sort(), ['kaka', 'lavender']);
+  await flip('salons', 0);
+  assert.deepEqual(await salonsInSearch(), ['lavender']);
   setSetting(db, 'salons_on', '1');
   assert.match(await home(), /href="\/beauty\?lang=en"/);
 });

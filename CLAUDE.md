@@ -34,7 +34,7 @@ Patients book online and follow their turn; staff run the day from a reception s
 - `public/`: browser scripts and `app.css`. `public/icons/`: the app icon (English N, wood line, Kurdish ن, on navy).
 - Look: navy `#1b2a4a`, white and wood `#c69563` on the main pages. The salon and spa pages (`body.beauty`) use calm cream, sage and clay.
 
-- `src/settings.js`: website switches (`site_settings`), for now `salons_on` (salons and spa off until they launch). `booking_payments`: what a patient paid for a visit and refunds (`/api/s/bookings/:id/money`, panel in `public/money.js`).
+- `src/settings.js`: website switches (`site_settings`), `salons_on` and `spa_on`: salons/barbers and spa each launch with their own switch (`launch()`, `categoryLive()`, `businessLive()`). `booking_payments`: what a patient paid for a visit and refunds (`/api/s/bookings/:id/money`, panel in `public/money.js`).
 
 ## Pages
 

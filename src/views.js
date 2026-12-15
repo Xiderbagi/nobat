@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { esc } from './util.js';
+import { categoryLive } from './settings.js';
 import { LANGS, RTL, t, dictFor } from './i18n.js';
 import { STAFF_LANGS, staffDict, st } from './staff-i18n.js';
 import { categoryName } from './categories.js';
@@ -72,9 +73,11 @@ export function reviewsBlock(lang, summary, points, reviews) {
 const WORLD_PATH = { all: '/', clinic: '/clinics', salon: '/beauty' };
 const photoOr = (url, fallback, cls = 'hero-photo') => (url ? `<img class="${cls}" src="${esc(url)}" alt="" loading="lazy">` : fallback);
 
-function worldNav(lang, world, withSalons = true) {
+function worldNav(lang, world, live = { salons: true, spa: true }) {
   const link = (w, key) => `<a href="${WORLD_PATH[w]}?lang=${lang}" ${w === world ? 'aria-current="page"' : ''}>${esc(t(lang, key))}</a>`;
-  return `<nav class="worldnav" aria-label="Nobat">${link('all', 'homeLink')}${link('clinic', 'doctorsTab')}${withSalons ? link('salon', 'salonsTab') : ''}</nav>`;
+  // The third link is "Salons" when salons are live, "Spa" when only spa is live, and left out before either launches.
+  const beauty = live.salons ? link('salon', 'salonsTab') : live.spa ? link('salon', 'spaCard') : '';
+  return `<nav class="worldnav" aria-label="Nobat">${link('all', 'homeLink')}${link('clinic', 'doctorsTab')}${beauty}</nav>`;
 }
 
 // Cancellation policy, support desk and the staff sign-in, at the bottom of public pages.
@@ -89,18 +92,18 @@ function simpleHeader(lang, path) {
 }
 
 // The opening page: just the three big choices (clinics, spa, salons), each a tall picture with its name on it.
-export function homePage(lang, photos = {}, { salonsOn = true } = {}) {
+export function homePage(lang, photos = {}, { live = { salons: true, spa: true } } = {}) {
   const door = (cls, href, photo, art, title, line, icon) => `<a class="door ${cls}" href="${href}">
       ${photo ? `<img src="${esc(photo)}" alt="" class="door-pic">` : `<span class="door-pic">${art}</span>`}
       <span class="door-text"><span class="door-ic" aria-hidden="true">${icon}</span><b>${esc(t(lang, title))}</b><span>${esc(t(lang, line))}</span></span></a>`;
   // Before salons and spa launch, their pictures stay on the page as "Coming soon" and cannot be opened.
-  const soon = (html) => (salonsOn ? html : html.replace(/^<a class="door ([^"]+)" href="[^"]*">/, `<div class="door $1 soon" aria-disabled="true"><span class="soon-tag">${esc(t(lang, 'comingSoon'))}</span>`).replace(/<\/a>$/, '</div>'));
+  const soon = (on, html) => (on ? html : html.replace(/^<a class="door ([^"]+)" href="[^"]*">/, `<div class="door $1 soon" aria-disabled="true"><span class="soon-tag">${esc(t(lang, 'comingSoon'))}</span>`).replace(/<\/a>$/, '</div>'));
   const body = `${simpleHeader(lang, '/')}
   <main class="wrap stack home">
     <section class="doors">
       ${door('clinic', `/clinics?lang=${lang}`, photos.clinics_hero, DOOR_ART.clinic, 'clinicsWorld', 'doorClinics', CATEGORY_ICONS.gp.svg)}
-      ${soon(door('spa', `/beauty?cat=spa&amp;lang=${lang}`, photos.beauty_spa, DOOR_ART.spa, 'spaWorld', 'doorSpa', CATEGORY_ICONS.spa.svg))}
-      ${soon(door('salon', `/beauty?lang=${lang}`, photos.beauty_salon, DOOR_ART.salon, 'beautyWorld', 'doorSalons', CATEGORY_ICONS.barber_men.svg))}
+      ${soon(live.spa, door('spa', `/beauty?cat=spa&amp;lang=${lang}`, photos.beauty_spa, DOOR_ART.spa, 'spaWorld', 'doorSpa', CATEGORY_ICONS.spa.svg))}
+      ${soon(live.salons, door('salon', `/beauty?lang=${lang}`, photos.beauty_salon, DOOR_ART.salon, 'beautyWorld', 'doorSalons', CATEGORY_ICONS.barber_men.svg))}
     </section>
     ${footLinks(lang)}
   </main>`;
@@ -141,23 +144,23 @@ export function supportPage(lang, sent = false) {
   return page({ title: `${t(lang, 'supportTitle')} · Nobat`, lang, body });
 }
 
-export function directoryPage(lang, categories, { world = 'all', photos = {}, cat = '', salonsOn = true } = {}) {
+export function directoryPage(lang, categories, { world = 'all', photos = {}, cat = '', live = { salons: true, spa: true } } = {}) {
   const path = WORLD_PATH[world] || '/';
   const H = {
     all: { title: 'heroTitle', lede: 'heroLede', ph: 'findPh', trust: ['trust1', 'trust2', 'trust3'], art: HERO_ART },
     clinic: { title: 'clinicsHeroTitle', lede: 'clinicsHeroLede', ph: 'clinicsPh', trust: ['trust1', 'trust2', 'trust3'], art: photoOr(photos.clinics_hero, HERO_ART) },
-    salon: { title: 'beautyHeroTitle', lede: 'beautyHeroLede', ph: 'beautyPh', trust: ['beautyTrust1', 'trust2', 'beautyTrust3'], art: photoOr(photos.beauty_hero, BEAUTY_ART) }
+    salon: { title: 'beautyHeroTitle', lede: live.salons ? 'beautyHeroLede' : 'spaHeroLede', ph: live.salons ? 'beautyPh' : 'spaPh', trust: ['beautyTrust1', 'trust2', 'beautyTrust3'], art: photoOr(photos.beauty_hero, BEAUTY_ART) }
   }[world];
-  const moods = world === 'salon' ? `<section class="moods">${[
+  const moods = world === 'salon' && live.salons ? `<section class="moods">${[
     ['barber_men', 'beauty_barber', 'barbersCard', 'barbersLine'],
     ['spa', 'beauty_spa', 'spaCard', 'spaLine'],
     ['salon_women', 'beauty_salon', 'salonsCard', 'salonsLine']
-  ].map(([key, photo, title, line]) => `<button type="button" class="mood" data-cat="${key}" aria-pressed="${cat === key}">
+  ].filter(([key]) => categoryLive(key, 'salon', live)).map(([key, photo, title, line]) => `<button type="button" class="mood" data-cat="${key}" aria-pressed="${cat === key}">
       <span class="mood-pic">${photoOr(photos[photo], MOOD_ART[key], '')}</span>
       <span class="mood-text"><b>${esc(t(lang, title))}</b><span>${esc(t(lang, line))}</span></span></button>`).join('')}</section>` : '';
   const body = `<header class="top"><div class="wrap row">
-    <a class="brand" href="/?lang=${lang}">${LOGO}<span><b>Nobat</b><small>${esc(t(lang, world === 'salon' ? 'beautyWorld' : world === 'clinic' ? 'clinicsWorld' : 'findTitle'))}</small></span></a>
-    ${worldNav(lang, world, salonsOn)}
+    <a class="brand" href="/?lang=${lang}">${LOGO}<span><b>Nobat</b><small>${esc(t(lang, world === 'salon' ? (live.salons ? 'beautyWorld' : 'spaWorld') : world === 'clinic' ? 'clinicsWorld' : 'findTitle'))}</small></span></a>
+    ${worldNav(lang, world, live)}
     ${langSwitch(lang, path)}</div></header>
   <main class="wrap stack">
     <section class="hero-band">
@@ -183,9 +186,9 @@ export function directoryPage(lang, categories, { world = 'all', photos = {}, ca
     <div id="results" class="stack"></div>
     ${footLinks(lang)}
   </main>`;
-  const shown = world === 'all' ? categories : categories.filter((c) => c.kind === world);
+  const shown = (world === 'all' ? categories : categories.filter((c) => c.kind === world)).filter((c) => categoryLive(c.key, c.kind, live));
   return page({
-    title: world === 'all' ? 'Nobat' : `${t(lang, world === 'salon' ? 'beautyWorld' : 'clinicsWorld')} · Nobat`, lang, body, bodyClass: world === 'salon' ? 'beauty' : '',
+    title: world === 'all' ? 'Nobat' : `${t(lang, world === 'salon' ? (live.salons ? 'beautyWorld' : 'spaWorld') : 'clinicsWorld')} · Nobat`, lang, body, bodyClass: world === 'salon' ? 'beauty' : '',
     script: ['vendor/leaflet/leaflet.js', 'search.js'], head: '<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">',
     data: { lang, kind: world === 'all' ? '' : world, cat, categories: shown, icons: CATEGORY_ICONS, t: dictFor(lang), catNames: Object.fromEntries(categories.map((c) => [c.key, c.name])) }
   });

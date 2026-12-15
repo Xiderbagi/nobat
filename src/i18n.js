@@ -6,6 +6,7 @@ export const RTL = new Set(['ckb', 'ar']);
 const T = {
   en: {
     heroTitle: 'Book your doctor or salon in seconds', heroLede: 'Find the best clinics and salons near you, see real reviews, and get a message when it is your turn.',
+    spaHeroLede: 'Spa and wellness near you: massage, hammam and facials. Choose a calm time that suits you.', spaPh: 'Massage, hammam, spa name…',
     adBookOnline: 'Book online', adScan: 'Scan to book', adTagline: 'Book your visit in seconds. No waiting room.', adCaption: '{clinic} is now on Nobat! Book your visit online in seconds and skip the waiting room.\n{specialties}\n👉 {link}', ogDescription: 'Book your visit at {clinic} online: {specialties}.',
     refundedNote: 'We refunded {amount} IQD to you for this visit.', msgRefund: '{clinic}: we refunded {amount} IQD to you for your visit on {date}.',
     comingSoon: 'Coming soon',
@@ -58,6 +59,7 @@ const T = {
   },
   ckb: {
     heroTitle: 'نۆرەی دکتۆر و ساڵۆنەکەت لە چەند چرکەیەکدا بگرە', heroLede: 'باشترین کلینیک و ساڵۆنەکانی نزیک خۆت بدۆزەرەوە، هەڵسەنگاندنی ڕاستەقینە ببینە، و کاتێک نۆرەت هات نامەت بۆ دێت.',
+    spaHeroLede: 'سپا و تەندروستی لە نزیک خۆت: مەساج، حەمام و چارەسەری ڕوخسار. کاتێکی ئارام هەڵبژێرە کە بۆت دەگونجێت.', spaPh: 'مەساج، حەمام، ناوی سپا…',
     adBookOnline: 'ئۆنلاین نۆرە بگرە', adScan: 'سکان بکە بۆ نۆرەگرتن', adTagline: 'لە چەند چرکەیەکدا نۆرە بگرە. بێ هۆڵی چاوەڕوانی.', adCaption: '{clinic} ئێستا لەسەر Nobat ـە! لە چەند چرکەیەکدا بە ئۆنلاین نۆرە بگرە و لە هۆڵی چاوەڕوانی ڕزگارت بێت.\n{specialties}\n👈 {link}', ogDescription: 'بە ئۆنلاین لە {clinic} نۆرە بگرە: {specialties}.',
     refundedNote: '{amount} دینارمان بۆ ئەم سەردانە بۆت گەڕاندەوە.', msgRefund: '{clinic}: {amount} دینارمان بۆ سەردانەکەت لە {date} بۆت گەڕاندەوە.',
     comingSoon: 'بەم زووانە',
@@ -110,6 +112,7 @@ const T = {
   },
   ar: {
     heroTitle: 'احجز عند طبيبك أو صالونك في ثوانٍ', heroLede: 'اعثر على أفضل العيادات والصالونات القريبة منك، شاهد تقييمات حقيقية، واستلم رسالة عندما يحين دورك.',
+    spaHeroLede: 'سبا وعافية بالقرب منك: مساج وحمّام وعناية بالبشرة. اختر وقتاً هادئاً يناسبك.', spaPh: 'مساج، حمّام، اسم السبا…',
     adBookOnline: 'احجز أونلاين', adScan: 'امسح للحجز', adTagline: 'احجز موعدك في ثوانٍ. بدون قاعة انتظار.', adCaption: '{clinic} الآن على Nobat! احجز موعدك أونلاين في ثوانٍ وتجنّب قاعة الانتظار.\n{specialties}\n👈 {link}', ogDescription: 'احجز موعدك في {clinic} أونلاين: {specialties}.',
     refundedNote: 'أعدنا لك {amount} دينار عن هذه الزيارة.', msgRefund: '{clinic}: أعدنا لك {amount} دينار عن زيارتك بتاريخ {date}.',
     comingSoon: 'قريباً',

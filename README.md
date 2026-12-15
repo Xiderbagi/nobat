@@ -63,9 +63,11 @@ Until WhatsApp or SMS is set up, nothing is actually sent. Messages are printed 
 - Links to a clinic's page show its name, a short line and its cover photo when posted on Facebook, Instagram, Telegram and others.
 - Paid ads are made and paid for in Facebook or Instagram (Meta) with "Boost post"; the Promote screen explains the steps.
 
-## Launching with clinics only
+## Launching one at a time
 
-- **Admin → Clinics**, at the top: **Salons and spa on the website**. Switch it **off** to launch with clinics and doctors only: the home page shows Spa and wellness and Salons and barbers as **Coming soon** (not clickable), the salons pages send people to the clinics page, and salons are left out of search. Switch it **on** when you are ready. Salons can still be set up and tested in the meantime.
+- **Admin → Clinics**, the **Launch** box at the top. Clinics and doctors are always live. **Salons and barbers** and **Spa and wellness** each have their own switch.
+- While one is off, its picture on the home page is grey with **Coming soon** and cannot be opened, and its businesses and categories are left out of search. Businesses can still be set up and tested.
+- With only spa launched, the salons page becomes a spa page (spa wording, spa results only). Switching one never changes the other.
 
 ## Payments and refunds
 

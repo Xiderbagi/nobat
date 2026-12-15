@@ -15,7 +15,7 @@ import {
 import { addDays, checkSecret, displayPhone, hashSecret, isClock, isIsoDate, localParts, normalizePhone, otpCode } from './util.js';
 import * as views from './views.js';
 import { adminRouter, ensureAdminFromEnv } from './admin.js';
-import { salonsOn } from './settings.js';
+import { businessLive, categoryLive, launch } from './settings.js';
 import { search, categoriesFor, ratingSummary, reviewPoints } from './directory.js';
 import { isCategory } from './categories.js';
 import { CANCEL_HOURS, LATE_MINUTES, NOSHOW_LIMITS, bookingBlock, cancelInfo, isLate, noShowCount, patientStanding, policyOf, startsAt } from './policy.js';
@@ -120,12 +120,15 @@ export function createApp(db, { baseUrl = process.env.BASE_URL || 'http://localh
     const lang = langOf(req); rememberLang(req, res, lang);
     const cats = categoriesFor(lang);
     const cat = cats.some((c) => c.key === req.query.cat && (world === 'all' || c.kind === world)) ? req.query.cat : '';
-    if (world === 'salon' && !salonsOn(db)) return res.redirect(`/clinics?lang=${lang}`);
-    res.send(views.directoryPage(lang, cats, { world, photos: sitePhotos(db), cat, salonsOn: salonsOn(db) }));
+    const live = launch(db);
+    if (world === 'salon' && !live.salons && !live.spa) return res.redirect(`/clinics?lang=${lang}`);
+    // Only spa is live: the salons page shows spa only.
+    const shownCat = world === 'salon' && !live.salons ? 'spa' : cat;
+    res.send(views.directoryPage(lang, cats, { world, photos: sitePhotos(db), cat: shownCat, live }));
   };
   app.get('/', (req, res) => {
     const lang = langOf(req); rememberLang(req, res, lang);
-    res.send(views.homePage(lang, sitePhotos(db), { salonsOn: salonsOn(db) }));
+    res.send(views.homePage(lang, sitePhotos(db), { live: launch(db) }));
   });
   app.get('/policy', (req, res) => { const lang = langOf(req); rememberLang(req, res, lang); res.send(views.policyPage(lang)); });
   app.get('/support', (req, res) => { const lang = langOf(req); rememberLang(req, res, lang); res.send(views.supportPage(lang, req.query.sent === '1')); });
@@ -154,11 +157,17 @@ export function createApp(db, { baseUrl = process.env.BASE_URL || 'http://localh
     const num = (v) => (v === undefined || v === '' ? null : Number(v));
     const lat = num(req.query.lat), lng = num(req.query.lng);
     const ok = (v, max) => v !== null && Number.isFinite(v) && Math.abs(v) <= max;
-    res.json({ results: search(db, {
-      q: String(req.query.q || '').slice(0, 80), cat: String(req.query.cat || ''),
-      kind: !salonsOn(db) ? 'clinic' : ['clinic', 'salon'].includes(req.query.kind) ? req.query.kind : '',
+    const live = launch(db);
+    const cat = String(req.query.cat || '');
+    // A category that has not launched yet finds nothing; businesses that have not launched are left out.
+    const catInfo = categoriesFor('en').find((c) => c.key === cat);
+    if (catInfo && !categoryLive(catInfo.key, catInfo.kind, live)) return res.json({ results: [] });
+    const results = search(db, {
+      q: String(req.query.q || '').slice(0, 80), cat,
+      kind: !live.salons && !live.spa ? 'clinic' : ['clinic', 'salon'].includes(req.query.kind) ? req.query.kind : '',
       lat: ok(lat, 90) && ok(lng, 180) ? lat : null, lng: ok(lat, 90) && ok(lng, 180) ? lng : null
-    }) });
+    }).filter((r) => businessLive(r.kind, r.categories, live));
+    res.json({ results });
   });
 
   const reviewsHtml = (clinic, lang) => views.reviewsBlock(lang, ratingSummary(db, clinic.id), reviewPoints(clinic.kind, lang),

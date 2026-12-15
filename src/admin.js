@@ -6,7 +6,7 @@ import { tx } from './db.js';
 import { createClinic, ClinicError, tempPassword } from './clinics.js';
 import { addDays, checkSecret, displayPhone, esc, hashSecret, isIsoDate, localParts, normalizePhone, token } from './util.js';
 import { page, posterPage } from './views.js';
-import { salonsOn, setSetting } from './settings.js';
+import { launch, setSetting } from './settings.js';
 import { MAX_BYTES, SITE_PHOTO_KEYS, isJpeg, removeFile, saveJpeg, sitePhotos } from './uploads.js';
 
 const COOKIE = 'nobat_admin';
@@ -140,15 +140,20 @@ export function adminRouter(db, { baseUrl, secure, uploads }) {
         <td class="nowrap" data-label="Last booking">${c.last_booking ? esc(c.last_booking.slice(0, 10)) : '<span class="muted">never</span>'}${c.status !== 'off' && idle(c) ? ' <span class="pill warn">Not using it</span>' : ''}</td>
         <td><span class="pill ${st.cls}">${esc(st.label)}</span>${c.featured_until && c.featured_until >= today ? ` <span class="pill accent">★ Featured to ${esc(c.featured_until)}</span>` : ''}</td></tr>`;
     }).join('');
-    const on = salonsOn(db);
-    const launch = `<section class="card row launch ${on ? '' : 'is-off'}">
-        <div class="grow"><b>Salons and spa on the website: ${on ? 'On' : 'Off (clinics only)'}</b>
-          <div class="muted small">${on ? 'Everyone can find and book salons, barbers and spas.' : 'Only clinics and doctors show. Salons and spa appear as "Coming soon" on the home page and are left out of search.'}</div></div>
-        <form method="post" action="/admin/settings/salons"><input type="hidden" name="on" value="${on ? '0' : '1'}">
-          <button class="btn ${on ? 'ghost' : 'primary'}">${on ? 'Switch off (clinics only)' : 'Switch on salons and spa'}</button></form></section>`;
+    // Clinics are always live; salons and spa each launch with their own switch.
+    const live = launch(db);
+    const launchRow = (key, name, on, what) => `<div class="row launch-row ${on ? '' : 'is-off'}">
+        <div class="grow"><b>${name} on the website: ${on ? 'On' : 'Off (coming soon)'}</b>
+          <div class="muted small">${on ? `Everyone can find and book ${what}.` : `Shown as "Coming soon" on the home page and left out of search. ${what[0].toUpperCase() + what.slice(1)} can still be set up and tested.`}</div></div>
+        <form method="post" action="/admin/settings/${key}"><input type="hidden" name="on" value="${on ? '0' : '1'}">
+          <button class="btn ${on ? 'ghost' : 'primary'}">${on ? 'Switch off' : `Launch ${name.toLowerCase()}`}</button></form></div>`;
+    const launchBox = `<section class="card stack launch"><h2>Launch</h2>
+        <p class="muted small">Clinics and doctors are always live. Launch the others one at a time, when you are ready.</p>
+        ${launchRow('salons', 'Salons and barbers', live.salons, 'salons and barbers')}
+        ${launchRow('spa', 'Spa and wellness', live.spa, 'spas')}</section>`;
     const main = `
       <div class="row"><h1>Your clinics</h1><span class="grow"></span><a class="btn primary" href="/admin/clinics/new">+ Add clinic</a></div>
-      ${launch}
+      ${launchBox}
       <div class="kpis">
         <div class="kpi"><span>Paid up</span><b>${paidUp}</b></div>
         <div class="kpi"><span>On free trial</span><b>${count('trial')}</b></div>
@@ -413,8 +418,12 @@ export function adminRouter(db, { baseUrl, secure, uploads }) {
     res.json({ ok: true, url: `/uploads/${name}` });
   });
 
-  r.post('/settings/salons', (req, res) => {
-    setSetting(db, 'salons_on', req.body.on === '1' ? '1' : '0');
+  r.post('/settings/:key', (req, res) => {
+    const key = { salons: 'salons_on', spa: 'spa_on' }[req.params.key];
+    if (!key) return res.redirect(303, '/admin');
+    // Fix the spa switch to its current state first, so changing salons never changes spa by accident.
+    if (key === 'salons_on') setSetting(db, 'spa_on', launch(db).spa ? '1' : '0');
+    setSetting(db, key, req.body.on === '1' ? '1' : '0');
     res.redirect(303, '/admin');
   });
 
