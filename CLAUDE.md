@@ -25,6 +25,7 @@ Patients book online and follow their turn; staff run the day from a reception s
 - Three languages everywhere a customer looks: Kurdish (ckb, default), Arabic (ar), English (en). Customer text is in `src/i18n.js`; staff text is in `src/staff-i18n.js`, where `key_salon` replaces `key` for salons. Kurdish and Arabic need a native-speaker check.
 - Styles and scripts are linked with a content fingerprint (`ASSET_V` in `src/views.js`), so phones load updates at once. Icon links use `?v=N`; raise N when the icons change.
 - Run the tests and look at the pages in a browser (Playwright, phone width 390px too) before pushing.
+- The owner launches sections one at a time. A new category inside a section follows that section's switch. A new top-level section (a new home-page picture) gets its own launch switch in the admin Launch box (`src/settings.js`), starts switched off ("Coming soon"), and stays out of search until the owner launches it.
 
 ## Map of the code
 
